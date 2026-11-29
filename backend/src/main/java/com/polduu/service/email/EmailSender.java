@@ -7,7 +7,7 @@ public interface EmailSender {
     void sendVerification(String email, String token);
     void sendAlreadyRegistered(String email);
     void sendPasswordReset(String email, String token);
-    void sendPasswordResetConfirmation(String email);
+    void sendPasswordChanged(String email);
     void sendAccountLinked(String email, AuthProvider provider);
     void sendAccountUnlinked(String email, AuthProvider provider);
 }

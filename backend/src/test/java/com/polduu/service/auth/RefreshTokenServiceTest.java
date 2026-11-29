@@ -235,6 +235,17 @@ class RefreshTokenServiceTest {
     }
 
     @Test
+    void endOtherSessions_locksTheUserAndKeepsTheGivenSession() {
+        UUID sessionId = UUID.randomUUID();
+
+        service.endOtherSessions(user.getId(), sessionId);
+
+        InOrder order = inOrder(userRepository, refreshTokenRepository);
+        order.verify(userRepository).findByIdForUpdate(user.getId());
+        order.verify(refreshTokenRepository).revokeOtherSessions(user.getId(), sessionId, NOW);
+    }
+
+    @Test
     void purgeStaleTokens_keepsUsedTokensForTheRetentionPeriod() {
         service.purgeStaleTokens();
 

@@ -148,6 +148,12 @@ public class RefreshTokenService {
         log.info("Purged {} stale refresh tokens", deleted);
     }
 
+    @Transactional
+    public void endOtherSessions(UUID userId, UUID sessionId) {
+        lockUser(userId);
+        refreshTokenRepository.revokeOtherSessions(userId, sessionId, clock.instant());
+    }
+
     private String issue(User user, UUID familyId, Instant sessionStartedAt, Instant familyExpiresAt, Instant now) {
         String rawToken = newRawToken();
         Instant idleExpiry = now.plus(idleTimeout);

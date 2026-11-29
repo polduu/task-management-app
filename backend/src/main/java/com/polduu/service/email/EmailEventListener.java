@@ -34,7 +34,7 @@ public class EmailEventListener {
     @Async
     @TransactionalEventListener
     public void onPasswordChangedEvent(PasswordChangedEvent event) {
-        emailSender.sendPasswordResetConfirmation(event.email());  
+        emailSender.sendPasswordChanged(event.email());  
     }
 
     @Async

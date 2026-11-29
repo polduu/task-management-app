@@ -28,6 +28,7 @@ public class WebConfig implements WebMvcConfigurer {
                 "/api/auth/github/link",
                 "/api/auth/github/unlink",
                 "/api/auth/forgot-password",
-                "/api/auth/reset-password");
+                "/api/auth/reset-password",
+                "/api/auth/change-password");
     }
 }

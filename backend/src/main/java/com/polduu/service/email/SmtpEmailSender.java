@@ -55,12 +55,12 @@ public class SmtpEmailSender implements EmailSender {
     }
 
     @Override 
-    public void sendPasswordResetConfirmation(String email) {
+    public void sendPasswordChanged(String email) {
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(mailFrom);
         message.setTo(email);
-        message.setSubject("Password Reset Confirmation");
-        message.setText("Your password has been successfully reset. If you did not perform this action, please contact support immediately.");
+        message.setSubject("Your password has been changed");
+        message.setText("The password for your account has been changed. If you did not perform this action, reset it now with the forgot password option and check your linked accounts.");
         javaMailSender.send(message);
     }
 
