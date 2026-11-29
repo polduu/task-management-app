@@ -1,4 +1,4 @@
-package com.polduu.service;
+package com.polduu.service.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -31,6 +31,9 @@ import com.polduu.exception.InvalidVerificationTokenException;
 import com.polduu.model.PendingRegistration;
 import com.polduu.repository.PendingRegistrationRepository;
 import com.polduu.security.RateLimiter;
+import com.polduu.service.UserService;
+import com.polduu.service.email.AlreadyRegisteredEvent;
+import com.polduu.service.email.VerificationRequestedEvent;
 
 @ExtendWith(MockitoExtension.class)
 class EmailVerificationServiceTest {

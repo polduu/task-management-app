@@ -30,6 +30,9 @@ import com.polduu.model.UserIdentity;
 import com.polduu.repository.UserIdentityRepository;
 import com.polduu.repository.UserRepository;
 import com.polduu.security.JwtService;
+import com.polduu.service.auth.RefreshTokenService;
+import com.polduu.service.oauth.GitHubClient;
+import com.polduu.service.oauth.GoogleAuthClient;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -269,4 +272,14 @@ public class UserService {
             throw new InvalidCredentialsException();
         }
     }
+
+    public Optional<User> findByEmail(String email) {
+        return userRepository.findByEmail(email);
+    }
+
+    public User lockById(UUID userId) {
+    return userRepository.findByIdForUpdate(userId)
+            .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+    }
+
 }

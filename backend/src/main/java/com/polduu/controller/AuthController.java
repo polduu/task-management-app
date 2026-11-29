@@ -13,21 +13,24 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.polduu.dto.auth.AuthResponseDto;
+import com.polduu.dto.auth.ForgotPasswordRequestDto;
 import com.polduu.dto.auth.GitHubAuthRequestDto;
 import com.polduu.dto.auth.GoogleAuthRequestDto;
 import com.polduu.dto.auth.LinkGitHubRequestDto;
 import com.polduu.dto.auth.LinkGoogleRequestDto;
 import com.polduu.dto.auth.LinkedAccountsResponseDto;
 import com.polduu.dto.auth.RefreshTokenRequestDto;
+import com.polduu.dto.auth.ResetPasswordRequestDto;
 import com.polduu.dto.auth.UnlinkAccountRequestDto;
 import com.polduu.dto.auth.UserLoginRequestDto;
 import com.polduu.dto.auth.UserRegisterRequestDto;
 import com.polduu.dto.auth.VerifyEmailRequestDto;
 import com.polduu.model.AuthProvider;
 import com.polduu.security.RateLimiter;
-import com.polduu.service.AccountLinkingService;
-import com.polduu.service.EmailVerificationService;
 import com.polduu.service.UserService;
+import com.polduu.service.auth.AccountLinkingService;
+import com.polduu.service.auth.EmailVerificationService;
+import com.polduu.service.auth.PasswordResetService;
 
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -45,13 +48,16 @@ public class AuthController {
     private final AccountLinkingService accountLinkingService;
     private final RateLimiter rateLimiter;
     private final EmailVerificationService emailVerificationService;
+    private final PasswordResetService passwordResetService;
 
     public AuthController(UserService userService, AccountLinkingService accountLinkingService,
-            RateLimiter rateLimiter, EmailVerificationService emailVerificationService) {
+            RateLimiter rateLimiter, EmailVerificationService emailVerificationService, 
+            PasswordResetService passwordResetService) {
         this.rateLimiter = rateLimiter;
         this.userService = userService;
         this.accountLinkingService = accountLinkingService;
         this.emailVerificationService = emailVerificationService;
+        this.passwordResetService = passwordResetService;
     }
 
     @PostMapping ("/register")
@@ -148,6 +154,20 @@ public class AuthController {
     public void logoutAllSessions(@AuthenticationPrincipal UUID userId) {
         log.info("Logout-all endpoint hit");
         userService.logoutAllSessions(userId);
+    }
+
+    @PostMapping("/forgot-password")
+    @ResponseStatus(code = HttpStatus.ACCEPTED)
+    public void forgotPassword(@Valid @RequestBody ForgotPasswordRequestDto request) {
+        log.info("Forgot password endpoint hit");
+        passwordResetService.forgotPassword(request);
+    }
+
+    @PostMapping ("/reset-password")
+    @ResponseStatus (code = HttpStatus.NO_CONTENT)
+    public void resetPassword(@Valid @RequestBody ResetPasswordRequestDto request) {
+        log.info("Reset password endpoint hit");
+        passwordResetService.resetPassword(request);
     }
 
 }

@@ -1,4 +1,4 @@
-package com.polduu.service;
+package com.polduu.service.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -29,6 +29,7 @@ import com.polduu.exception.InvalidRefreshTokenException;
 import com.polduu.repository.RefreshTokenRepository;
 import com.polduu.repository.UserRepository;
 import com.polduu.security.JwtService;
+import com.polduu.service.UserService;
 
 /**
  * Refresh token sessions against a real Postgres: real transactions, row locks and commits.

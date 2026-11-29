@@ -72,6 +72,17 @@ Do not deploy with Mailpit: set these variables to a real SMTP provider.
 
 When the backend runs outside Docker, `MAIL_HOST` defaults to `localhost`.
 
+## Password reset
+
+1. `POST /api/auth/forgot-password` with the email always answers `202`, whether the account exists
+   or not. If it exists, it receives a link. Each address can ask 3 times per hour.
+2. The email links to `FRONTEND_URL/#reset-password?token=...`. The link expires in 1 hour.
+3. `POST /api/auth/reset-password` with the token and `newPassword` changes the password (`204`),
+   signs out every session, disables the other reset links and emails a confirmation.
+
+Accounts created with Google or GitHub can use it to set their first password. As with email
+verification, there is no frontend screen yet, and the same mail settings apply.
+
 ## Backend development
 
 Run backend tests from the `backend` directory:

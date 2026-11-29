@@ -1,4 +1,4 @@
-package com.polduu.service;
+package com.polduu.service.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -27,6 +27,8 @@ import com.polduu.dto.auth.VerifyEmailRequestDto;
 import com.polduu.exception.ConflictException;
 import com.polduu.exception.InvalidCredentialsException;
 import com.polduu.exception.InvalidVerificationTokenException;
+import com.polduu.service.UserService;
+import com.polduu.service.email.EmailSender;
 
 /**
  * Email verification against a real Postgres, with only the mail server faked. Not @Transactional

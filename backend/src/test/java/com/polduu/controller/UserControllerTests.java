@@ -35,8 +35,8 @@ import com.polduu.exception.ResourceNotFoundException;
 import com.polduu.security.JwtService;
 import com.polduu.security.RateLimiter;
 import com.polduu.security.SecurityConfig;
-import com.polduu.service.RefreshTokenService;
 import com.polduu.service.UserService;
+import com.polduu.service.auth.RefreshTokenService;
 
 import io.jsonwebtoken.JwtException;
 

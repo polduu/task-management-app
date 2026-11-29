@@ -1,4 +1,4 @@
-package com.polduu.service;
+package com.polduu.service.email;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.SimpleMailMessage;
@@ -40,5 +40,28 @@ public class SmtpEmailSender implements EmailSender {
         message.setText("Someone tried to register (hopefully you) with your email address, but it is already registered. If this was you, please log in. If not, ignore this email.");
         javaMailSender.send(message);
     }
+
+    @Override
+    public void sendPasswordReset(String email, String token) {
+        SimpleMailMessage message = new SimpleMailMessage();
+        message.setFrom(mailFrom);
+        message.setTo(email);
+        message.setSubject("Password Reset Request");
+        message.setText("You requested a password reset. Please click the following link to reset your password: " + frontendUrl + "/#reset-password?token=" + token 
+        + "\n\nThe link expires in 1 hour. If you did not request a password reset, ignore this email.");
+        javaMailSender.send(message);
+    }
+
+    @Override 
+    public void sendPasswordResetConfirmation(String email) {
+        SimpleMailMessage message = new SimpleMailMessage();
+        message.setFrom(mailFrom);
+        message.setTo(email);
+        message.setSubject("Password Reset Confirmation");
+        message.setText("Your password has been successfully reset. If you did not perform this action, please contact support immediately.");
+        javaMailSender.send(message);
+    }
+
+    
 
 }
