@@ -26,6 +26,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -56,6 +57,7 @@ import com.polduu.service.UserService;
 import com.polduu.service.auth.AccountLinkingService;
 import com.polduu.service.auth.ReauthenticationService;
 import com.polduu.service.auth.RefreshTokenService;
+import com.polduu.service.email.AccountLinkedEvent;
 
 @ExtendWith(MockitoExtension.class)
 class GitHubAuthServiceTest {
@@ -76,6 +78,7 @@ class GitHubAuthServiceTest {
     @Mock PasswordEncoder passwordEncoder;
     @Mock JwtService jwtService;
     @Mock RefreshTokenService refreshTokenService;
+    @Mock ApplicationEventPublisher events;
     @Spy
     private UserMapper userMapper = Mappers.getMapper(UserMapper.class);
 
@@ -99,7 +102,7 @@ class GitHubAuthServiceTest {
                 null, userIdentityRepository, client, TransactionOperations.withoutTransaction());
         accountLinkingService = new AccountLinkingService(userRepository, userIdentityRepository,
                 null, client, TransactionOperations.withoutTransaction(),
-                new ReauthenticationService(passwordEncoder, refreshTokenService));
+                new ReauthenticationService(passwordEncoder, refreshTokenService), events);
     }
 
     // Login and sign up
@@ -210,6 +213,7 @@ class GitHubAuthServiceTest {
         assertThat(identity.getProvider()).isEqualTo(AuthProvider.GITHUB);
         assertThat(identity.getProviderId()).isEqualTo(GITHUB_ID);
         github.verify();
+        verify(events).publishEvent(new AccountLinkedEvent("local@test.com", AuthProvider.GITHUB));
     }
 
     @Test

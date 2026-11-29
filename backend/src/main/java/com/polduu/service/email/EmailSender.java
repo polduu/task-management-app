@@ -1,5 +1,6 @@
 package com.polduu.service.email;
 
+import com.polduu.model.AuthProvider;
 
 public interface EmailSender {
     
@@ -7,5 +8,6 @@ public interface EmailSender {
     void sendAlreadyRegistered(String email);
     void sendPasswordReset(String email, String token);
     void sendPasswordResetConfirmation(String email);
-
+    void sendAccountLinked(String email, AuthProvider provider);
+    void sendAccountUnlinked(String email, AuthProvider provider);
 }

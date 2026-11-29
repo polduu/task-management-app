@@ -3,7 +3,7 @@ package com.polduu.service.auth;
 import java.util.UUID;
 import java.util.function.Supplier;
 
-import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +22,8 @@ import com.polduu.model.User;
 import com.polduu.model.UserIdentity;
 import com.polduu.repository.UserIdentityRepository;
 import com.polduu.repository.UserRepository;
+import com.polduu.service.email.AccountLinkedEvent;
+import com.polduu.service.email.AccountUnlinkedEvent;
 import com.polduu.service.oauth.GitHubClient;
 import com.polduu.service.oauth.GoogleAuthClient;
 
@@ -40,16 +42,18 @@ public class AccountLinkingService {
     private final GitHubClient gitHubClient;
     private final TransactionOperations transactions;
     private final ReauthenticationService reauthenticationService;
+    private final ApplicationEventPublisher events;
 
     public AccountLinkingService(UserRepository userRepository, UserIdentityRepository userIdentityRepository,
-            GoogleAuthClient googleAuthClient, GitHubClient gitHubClient, TransactionOperations transactions
-            , ReauthenticationService reauthenticationService) {
+            GoogleAuthClient googleAuthClient, GitHubClient gitHubClient, TransactionOperations transactions, 
+            ReauthenticationService reauthenticationService, ApplicationEventPublisher events) {
         this.userRepository = userRepository;
         this.userIdentityRepository = userIdentityRepository;
         this.googleAuthClient = googleAuthClient;
         this.gitHubClient = gitHubClient;
         this.transactions = transactions;
         this.reauthenticationService = reauthenticationService;
+        this.events = events;
     }
 
     @Transactional(readOnly = true)
@@ -104,6 +108,7 @@ public class AccountLinkingService {
             throw new ConflictException("Cannot unlink the only sign-in method");
         }
         userIdentityRepository.delete(identity);
+        events.publishEvent(new AccountUnlinkedEvent(user.getEmail(), provider));
         log.info("{} account unlinked from user {}", provider, userId);
     }
 
@@ -121,6 +126,7 @@ public class AccountLinkingService {
             throw new ConflictException("External account already linked");
         }
         userIdentityRepository.save(UserIdentity.of(user, provider, providerId));
+        events.publishEvent(new AccountLinkedEvent(user.getEmail(), provider));
         log.info("{} account linked to user {}", provider, userId);
     }
 

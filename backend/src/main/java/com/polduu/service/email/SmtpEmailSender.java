@@ -5,6 +5,8 @@ import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
 
+import com.polduu.model.AuthProvider;
+
 @Service 
 public class SmtpEmailSender implements EmailSender {
     
@@ -59,6 +61,26 @@ public class SmtpEmailSender implements EmailSender {
         message.setTo(email);
         message.setSubject("Password Reset Confirmation");
         message.setText("Your password has been successfully reset. If you did not perform this action, please contact support immediately.");
+        javaMailSender.send(message);
+    }
+
+    @Override
+    public void sendAccountLinked(String email, AuthProvider provider) {
+        SimpleMailMessage message = new SimpleMailMessage();
+        message.setFrom(mailFrom);
+        message.setTo(email);
+        message.setSubject("A sign-in method has been linked to your account");
+        message.setText("Your account has been successfully linked with " + provider + ". If you did not perform this action, reset your password immediately and check your linked accounts.");
+        javaMailSender.send(message);
+    }
+
+    @Override
+    public void sendAccountUnlinked(String email, AuthProvider provider) {
+        SimpleMailMessage message = new SimpleMailMessage();
+        message.setFrom(mailFrom);
+        message.setTo(email);
+        message.setSubject("A sign-in method has been unlinked from your account");
+        message.setText("Your account has been successfully unlinked from " + provider + ". If you did not perform this action, reset your password immediately and check your linked accounts.");
         javaMailSender.send(message);
     }
 

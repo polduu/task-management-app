@@ -2,6 +2,8 @@ package com.polduu.service.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
@@ -25,6 +27,7 @@ import com.polduu.exception.ReauthenticationRequiredException;
 import com.polduu.model.AuthProvider;
 import com.polduu.security.JwtService;
 import com.polduu.service.UserService;
+import com.polduu.service.email.EmailSender;
 import com.polduu.service.oauth.GitHubClient;
 
 /**
@@ -40,6 +43,7 @@ class AccountLinkingIntegrationTest {
     @Autowired JwtService jwtService;
     @Autowired JdbcTemplate jdbcTemplate;
     @MockitoBean GitHubClient gitHubClient;
+    @MockitoBean EmailSender emailSender;
 
     @BeforeEach
     void setUp() {
@@ -69,11 +73,14 @@ class AccountLinkingIntegrationTest {
 
         accountLinkingService.linkGitHubAccount(userId, sessionId, new LinkGitHubRequestDto("code", "secret123"));
         assertThat(identities()).isEqualTo(1);
+        // Sent only once the short transaction around the GitHub call has committed
+        verify(emailSender, timeout(5000)).sendAccountLinked("pol@test.com", AuthProvider.GITHUB);
         assertThat(accountLinkingService.getLinkedAccounts(userId))
                 .isEqualTo(new LinkedAccountsResponseDto(List.of(AuthProvider.GITHUB), true));
 
         accountLinkingService.unlinkAccount(userId, sessionId, AuthProvider.GITHUB, "secret123");
         assertThat(identities()).isZero();
+        verify(emailSender, timeout(5000)).sendAccountUnlinked("pol@test.com", AuthProvider.GITHUB);
     }
 
     @Test

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.Optional;
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import com.polduu.exception.ConflictException;
@@ -24,6 +26,7 @@ import com.polduu.model.User;
 import com.polduu.model.UserIdentity;
 import com.polduu.repository.UserIdentityRepository;
 import com.polduu.repository.UserRepository;
+import com.polduu.service.email.AccountUnlinkedEvent;
 
 @ExtendWith(MockitoExtension.class)
 class AccountUnlinkServiceTest {
@@ -32,6 +35,7 @@ class AccountUnlinkServiceTest {
     @Mock UserIdentityRepository userIdentityRepository;
     @Mock PasswordEncoder passwordEncoder;
     @Mock RefreshTokenService refreshTokenService;
+    @Mock ApplicationEventPublisher events;
 
     private AccountLinkingService accountLinkingService;
 
@@ -43,7 +47,7 @@ class AccountUnlinkServiceTest {
     @BeforeEach
     void setUp() {
         accountLinkingService = new AccountLinkingService(userRepository, userIdentityRepository, null, null, null,
-                new ReauthenticationService(passwordEncoder, refreshTokenService));
+                new ReauthenticationService(passwordEncoder, refreshTokenService), events);
     }
 
     @Test
@@ -55,6 +59,7 @@ class AccountUnlinkServiceTest {
         accountLinkingService.unlinkAccount(userId, sessionId, AuthProvider.GITHUB, "secret");
 
         verify(userIdentityRepository).delete(identity);
+        verify(events).publishEvent(new AccountUnlinkedEvent("pol@test.com", AuthProvider.GITHUB));
     }
 
     @Test
@@ -66,6 +71,7 @@ class AccountUnlinkServiceTest {
 
         verify(refreshTokenService, never()).startedWithin(any(), any());
         verify(userIdentityRepository, never()).delete(any());
+        verifyNoInteractions(events);
     }
 
     @Test
@@ -76,6 +82,7 @@ class AccountUnlinkServiceTest {
                 .isInstanceOf(ReauthenticationRequiredException.class);
 
         verify(userIdentityRepository, never()).delete(any());
+        verifyNoInteractions(events);
     }
 
     @Test
@@ -89,6 +96,7 @@ class AccountUnlinkServiceTest {
                 .isInstanceOf(ConflictException.class);
 
         verify(userIdentityRepository, never()).delete(any());
+        verifyNoInteractions(events);
     }
 
     @Test
@@ -101,6 +109,7 @@ class AccountUnlinkServiceTest {
         accountLinkingService.unlinkAccount(userId, sessionId, AuthProvider.GITHUB, null);
 
         verify(userIdentityRepository).delete(identity);
+        verify(events).publishEvent(new AccountUnlinkedEvent("pol@test.com", AuthProvider.GITHUB));
     }
 
     @Test
@@ -113,7 +122,7 @@ class AccountUnlinkServiceTest {
     }
 
     private void givenUser(String passwordHash) {
-        User user = User.builder().id(userId).passwordHash(passwordHash).build();
+        User user = User.builder().id(userId).email("pol@test.com").passwordHash(passwordHash).build();
         when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(user));
     }
 

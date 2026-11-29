@@ -23,6 +23,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import com.google.api.client.googleapis.auth.oauth2.GoogleIdToken;
@@ -44,6 +45,7 @@ import com.polduu.service.UserService;
 import com.polduu.service.auth.AccountLinkingService;
 import com.polduu.service.auth.ReauthenticationService;
 import com.polduu.service.auth.RefreshTokenService;
+import com.polduu.service.email.AccountLinkedEvent;
 
 @ExtendWith(MockitoExtension.class)
 class GoogleAuthServiceTest {
@@ -53,6 +55,7 @@ class GoogleAuthServiceTest {
     @Mock PasswordEncoder passwordEncoder;
     @Mock JwtService jwtService;
     @Mock RefreshTokenService refreshTokenService;
+    @Mock ApplicationEventPublisher events;
     @Mock GoogleIdTokenVerifier googleIdTokenVerifier;
     @Spy
     private UserMapper userMapper = Mappers.getMapper(UserMapper.class);
@@ -76,7 +79,7 @@ class GoogleAuthServiceTest {
                 googleAuthClient, userIdentityRepository, null, null);
         accountLinkingService = new AccountLinkingService(userRepository, userIdentityRepository,
                 googleAuthClient, null, null,
-                new ReauthenticationService(passwordEncoder, refreshTokenService));
+                new ReauthenticationService(passwordEncoder, refreshTokenService), events);
     }
 
     // Token verification
@@ -225,6 +228,7 @@ class GoogleAuthServiceTest {
         assertThat(identity.getProvider()).isEqualTo(AuthProvider.GOOGLE);
         assertThat(identity.getProviderId()).isEqualTo(SUBJECT);
         assertThat(local.getPasswordHash()).isEqualTo("hash");
+        verify(events).publishEvent(new AccountLinkedEvent("pol@test.com", AuthProvider.GOOGLE));
     }
 
     @Test
