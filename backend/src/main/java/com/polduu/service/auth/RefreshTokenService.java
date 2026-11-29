@@ -1,4 +1,4 @@
-package com.polduu.service;
+package com.polduu.service.auth;
 
 import com.polduu.exception.InvalidRefreshTokenException;
 import com.polduu.model.RefreshToken;

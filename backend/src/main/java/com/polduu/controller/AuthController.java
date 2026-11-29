@@ -25,8 +25,8 @@ import com.polduu.dto.auth.UserRegisterRequestDto;
 import com.polduu.dto.auth.VerifyEmailRequestDto;
 import com.polduu.model.AuthProvider;
 import com.polduu.security.RateLimiter;
-import com.polduu.service.AccountLinkingService;
-import com.polduu.service.EmailVerificationService;
+import com.polduu.service.auth.AccountLinkingService;
+import com.polduu.service.auth.EmailVerificationService;
 import com.polduu.service.UserService;
 
 import io.swagger.v3.oas.annotations.tags.Tag;

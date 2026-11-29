@@ -47,10 +47,10 @@ import com.polduu.exception.InvalidRefreshTokenException;
 import com.polduu.security.JwtService;
 import com.polduu.security.RateLimiter;
 import com.polduu.security.SecurityConfig;
-import com.polduu.service.RefreshTokenService;
-import com.polduu.service.AccountLinkingService;
+import com.polduu.service.auth.RefreshTokenService;
+import com.polduu.service.auth.AccountLinkingService;
 import com.polduu.service.UserService;
-import com.polduu.service.EmailVerificationService;
+import com.polduu.service.auth.EmailVerificationService;
 import com.polduu.dto.auth.VerifyEmailRequestDto;
 import com.polduu.exception.InvalidVerificationTokenException;
 

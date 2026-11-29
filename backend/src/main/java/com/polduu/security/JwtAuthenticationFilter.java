@@ -5,7 +5,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-import com.polduu.service.RefreshTokenService;
+import com.polduu.service.auth.RefreshTokenService;
 
 import io.jsonwebtoken.JwtException;
 import java.io.IOException;

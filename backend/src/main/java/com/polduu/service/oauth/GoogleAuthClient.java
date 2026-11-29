@@ -1,4 +1,4 @@
-package com.polduu.service;
+package com.polduu.service.oauth;
 
 import java.io.IOException;
 import java.security.GeneralSecurityException;

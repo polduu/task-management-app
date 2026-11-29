@@ -28,10 +28,10 @@ import com.polduu.exception.GlobalExceptionHandler;
 import com.polduu.security.JwtService;
 import com.polduu.security.RateLimiter;
 import com.polduu.security.SecurityConfig;
-import com.polduu.service.RefreshTokenService;
-import com.polduu.service.AccountLinkingService;
+import com.polduu.service.auth.RefreshTokenService;
+import com.polduu.service.auth.AccountLinkingService;
 import com.polduu.service.UserService;
-import com.polduu.service.EmailVerificationService;
+import com.polduu.service.auth.EmailVerificationService;
 
 // Each test uses its own IP or user, so counters don't leak between them
 @WebMvcTest(value = AuthController.class, properties = {

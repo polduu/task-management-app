@@ -1,4 +1,4 @@
-package com.polduu.service;
+package com.polduu.service.oauth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -40,6 +40,9 @@ import com.polduu.model.UserIdentity;
 import com.polduu.repository.UserIdentityRepository;
 import com.polduu.repository.UserRepository;
 import com.polduu.security.JwtService;
+import com.polduu.service.UserService;
+import com.polduu.service.auth.AccountLinkingService;
+import com.polduu.service.auth.RefreshTokenService;
 
 @ExtendWith(MockitoExtension.class)
 class GoogleAuthServiceTest {

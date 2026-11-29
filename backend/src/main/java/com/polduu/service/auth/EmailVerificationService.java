@@ -1,4 +1,4 @@
-package com.polduu.service;
+package com.polduu.service.auth;
 
 import java.security.SecureRandom;
 import java.time.Clock;
@@ -18,6 +18,9 @@ import com.polduu.exception.InvalidVerificationTokenException;
 import com.polduu.model.PendingRegistration;
 import com.polduu.repository.PendingRegistrationRepository;
 import com.polduu.security.RateLimiter;
+import com.polduu.service.UserService;
+import com.polduu.service.email.AlreadyRegisteredEvent;
+import com.polduu.service.email.VerificationRequestedEvent;
 
 import org.springframework.transaction.annotation.Transactional;
 
@@ -91,4 +94,5 @@ public class EmailVerificationService {
     public void cleanupExpiredRegistrations() {
         pendingRegistrationRepository.deleteByExpiresAtBefore(clock.instant());
     }
+    
 }

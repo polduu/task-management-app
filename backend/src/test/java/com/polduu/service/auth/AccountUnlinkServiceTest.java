@@ -1,4 +1,4 @@
-package com.polduu.service;
+package com.polduu.service.auth;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;

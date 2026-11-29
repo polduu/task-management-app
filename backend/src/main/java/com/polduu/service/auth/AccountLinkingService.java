@@ -1,4 +1,4 @@
-package com.polduu.service;
+package com.polduu.service.auth;
 
 import java.time.Duration;
 import java.util.UUID;
@@ -24,6 +24,8 @@ import com.polduu.model.User;
 import com.polduu.model.UserIdentity;
 import com.polduu.repository.UserIdentityRepository;
 import com.polduu.repository.UserRepository;
+import com.polduu.service.oauth.GitHubClient;
+import com.polduu.service.oauth.GoogleAuthClient;
 
 import lombok.extern.slf4j.Slf4j;
 
