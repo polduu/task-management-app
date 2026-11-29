@@ -54,6 +54,7 @@ import com.polduu.repository.UserRepository;
 import com.polduu.security.JwtService;
 import com.polduu.service.UserService;
 import com.polduu.service.auth.AccountLinkingService;
+import com.polduu.service.auth.ReauthenticationService;
 import com.polduu.service.auth.RefreshTokenService;
 
 @ExtendWith(MockitoExtension.class)
@@ -96,8 +97,9 @@ class GitHubAuthServiceTest {
         GitHubClient client = new GitHubClient(builder.build(), "client-id", "client-secret");
         userService = new UserService(userRepository, passwordEncoder, jwtService, refreshTokenService, userMapper,
                 null, userIdentityRepository, client, TransactionOperations.withoutTransaction());
-        accountLinkingService = new AccountLinkingService(userRepository, userIdentityRepository, passwordEncoder,
-                refreshTokenService, null, client, TransactionOperations.withoutTransaction());
+        accountLinkingService = new AccountLinkingService(userRepository, userIdentityRepository,
+                null, client, TransactionOperations.withoutTransaction(),
+                new ReauthenticationService(passwordEncoder, refreshTokenService));
     }
 
     // Login and sign up

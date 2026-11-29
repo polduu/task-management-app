@@ -9,9 +9,9 @@ import static org.mockito.Mockito.when;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -33,11 +33,18 @@ class AccountUnlinkServiceTest {
     @Mock PasswordEncoder passwordEncoder;
     @Mock RefreshTokenService refreshTokenService;
 
-    @InjectMocks AccountLinkingService accountLinkingService;
+    private AccountLinkingService accountLinkingService;
 
     private final UUID userId = UUID.randomUUID();
     private final UUID sessionId = UUID.randomUUID();
     private final UserIdentity identity = new UserIdentity();
+
+    // With the real reauthentication, so these tests still cover who is allowed to unlink
+    @BeforeEach
+    void setUp() {
+        accountLinkingService = new AccountLinkingService(userRepository, userIdentityRepository, null, null, null,
+                new ReauthenticationService(passwordEncoder, refreshTokenService));
+    }
 
     @Test
     void unlink_withCorrectPassword_deletesTheIdentity() {
@@ -111,7 +118,7 @@ class AccountUnlinkServiceTest {
     }
 
     private void givenRecentLogin() {
-        when(refreshTokenService.startedWithin(sessionId, AccountLinkingService.RECENT_LOGIN_WINDOW)).thenReturn(true);
+        when(refreshTokenService.startedWithin(sessionId, ReauthenticationService.RECENT_LOGIN_WINDOW)).thenReturn(true);
     }
 
     private void givenLinkedIdentity() {

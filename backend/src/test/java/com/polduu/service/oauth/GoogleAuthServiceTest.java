@@ -42,6 +42,7 @@ import com.polduu.repository.UserRepository;
 import com.polduu.security.JwtService;
 import com.polduu.service.UserService;
 import com.polduu.service.auth.AccountLinkingService;
+import com.polduu.service.auth.ReauthenticationService;
 import com.polduu.service.auth.RefreshTokenService;
 
 @ExtendWith(MockitoExtension.class)
@@ -73,8 +74,9 @@ class GoogleAuthServiceTest {
         GoogleAuthClient googleAuthClient = new GoogleAuthClient(googleIdTokenVerifier);
         userService = new UserService(userRepository, passwordEncoder, jwtService, refreshTokenService, userMapper,
                 googleAuthClient, userIdentityRepository, null, null);
-        accountLinkingService = new AccountLinkingService(userRepository, userIdentityRepository, passwordEncoder,
-                refreshTokenService, googleAuthClient, null, null);
+        accountLinkingService = new AccountLinkingService(userRepository, userIdentityRepository,
+                googleAuthClient, null, null,
+                new ReauthenticationService(passwordEncoder, refreshTokenService));
     }
 
     // Token verification
