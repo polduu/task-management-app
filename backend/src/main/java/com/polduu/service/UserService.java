@@ -277,4 +277,9 @@ public class UserService {
         return userRepository.findByEmail(email);
     }
 
+    public User lockById(UUID userId) {
+    return userRepository.findByIdForUpdate(userId)
+            .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+    }
+
 }

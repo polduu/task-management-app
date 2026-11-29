@@ -9,6 +9,15 @@ import static org.mockito.Mockito.verify;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -19,6 +28,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.polduu.TestcontainersConfiguration;
 import com.polduu.dto.auth.AuthResponseDto;
@@ -30,6 +41,8 @@ import com.polduu.dto.auth.UserRegisterRequestDto;
 import com.polduu.exception.InvalidCredentialsException;
 import com.polduu.exception.InvalidRefreshTokenException;
 import com.polduu.exception.InvalidVerificationTokenException;
+import com.polduu.model.User;
+import com.polduu.repository.UserRepository;
 import com.polduu.service.UserService;
 import com.polduu.service.email.EmailSender;
 
@@ -48,6 +61,8 @@ class PasswordResetIntegrationTest {
     @Autowired PasswordResetService passwordResetService;
     @Autowired UserService userService;
     @Autowired JdbcTemplate jdbcTemplate;
+    @Autowired UserRepository userRepository;
+    @Autowired PlatformTransactionManager transactionManager;
     @MockitoBean EmailSender emailSender;
 
     // Also after each test: other classes delete users, which leftover tokens would block
@@ -112,6 +127,39 @@ class PasswordResetIntegrationTest {
     }
 
     @Test
+    void sameLinkUsedTwiceAtOnce_worksOnlyOnce() throws Exception {
+        createUser("sam", "sam@test.com");
+        String token = requestReset("sam@test.com");
+
+        assertThat(resetAtOnce(token, token)).isEqualTo(1);
+    }
+
+    @Test
+    void twoLinksOfOneUserUsedAtOnce_onlyOneWorks() throws Exception {
+        createUser("kim", "kim@test.com");
+        String first = requestReset("kim@test.com");
+        String second = requestReset("kim@test.com");
+
+        assertThat(resetAtOnce(first, second)).isEqualTo(1);
+    }
+
+    // A profile edit that loaded the user before the reset must not write the old password back
+    @Test
+    void profileEditOverlappingAReset_keepsTheNewPassword() {
+        UUID userId = createUser("joe", "joe@test.com").user().id();
+        String token = requestReset("joe@test.com");
+        TransactionTemplate edit = new TransactionTemplate(transactionManager);
+
+        edit.executeWithoutResult(status -> {
+            User loadedBeforeTheReset = userRepository.findById(userId).orElseThrow();
+            CompletableFuture.runAsync(() -> reset(token)).join();
+            loadedBeforeTheReset.setFullName("Edited");
+        });
+
+        assertThat(logIn("joe@test.com", NEW_PASSWORD).user().fullName()).isEqualTo("Edited");
+    }
+
+    @Test
     void forgotPassword_withUnknownEmail_storesNothing() {
         passwordResetService.forgotPassword(new ForgotPasswordRequestDto("nobody@test.com"));
 
@@ -147,6 +195,33 @@ class PasswordResetIntegrationTest {
 
     private void reset(String token) {
         passwordResetService.resetPassword(new ResetPasswordRequestDto(token, NEW_PASSWORD));
+    }
+
+    // Runs both resets in parallel and returns how many succeeded
+    private long resetAtOnce(String firstToken, String secondToken) throws Exception {
+        CountDownLatch start = new CountDownLatch(1);
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            List<Future<Boolean>> results = Stream.of(firstToken, secondToken)
+                    .map(token -> executor.submit(() -> {
+                        start.await();
+                        try {
+                            reset(token);
+                            return true;
+                        } catch (InvalidVerificationTokenException e) {
+                            return false;
+                        }
+                    }))
+                    .toList();
+            start.countDown();
+
+            long succeeded = 0;
+            for (Future<Boolean> result : results) {
+                if (result.get(30, TimeUnit.SECONDS)) {
+                    succeeded++;
+                }
+            }
+            return succeeded;
+        }
     }
 
     private AuthResponseDto logIn(String email, String password) {

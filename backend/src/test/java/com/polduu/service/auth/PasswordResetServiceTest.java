@@ -2,6 +2,7 @@ package com.polduu.service.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -87,7 +88,9 @@ class PasswordResetServiceTest {
 
     @Test
     void resetPassword_changesThePassword_andEndsEverySession() {
-        stubToken(NOW.plusSeconds(60));
+        PasswordResetToken token = stubToken(NOW.plusSeconds(60));
+        when(userService.lockById(user.getId())).thenReturn(user);
+        when(repository.consume(token.getId())).thenReturn(1);
         when(userService.hashPassword("new-secret")).thenReturn("new-hash");
 
         service.resetPassword(new ResetPasswordRequestDto("token", "new-secret"));
@@ -117,10 +120,27 @@ class PasswordResetServiceTest {
         verifyNoInteractions(userService, events);
     }
 
-    private void stubToken(Instant expiresAt) {
+    // Another request used the link between the lookup and the lock
+    @Test
+    void resetPassword_withTokenConsumedMeanwhile_changesNothing() {
+        PasswordResetToken token = stubToken(NOW.plusSeconds(60));
+        when(userService.lockById(user.getId())).thenReturn(user);
+        when(repository.consume(token.getId())).thenReturn(0);
+
+        assertThatThrownBy(() -> service.resetPassword(new ResetPasswordRequestDto("token", "new-secret")))
+                .isInstanceOf(InvalidVerificationTokenException.class);
+
+        assertThat(user.getPasswordHash()).isEqualTo("old-hash");
+        verify(userService, never()).logoutAllSessions(user.getId());
+        verifyNoInteractions(events);
+    }
+
+    private PasswordResetToken stubToken(Instant expiresAt) {
         PasswordResetToken token = new PasswordResetToken();
+        token.setId(UUID.randomUUID());
         token.setUser(user);
         token.setExpiresAt(expiresAt);
         when(repository.findByTokenHash(RefreshTokenService.hash("token"))).thenReturn(Optional.of(token));
+        return token;
     }
 }

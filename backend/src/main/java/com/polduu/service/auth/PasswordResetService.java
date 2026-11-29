@@ -71,7 +71,10 @@ public class PasswordResetService {
         if (!passwordResetToken.getExpiresAt().isAfter(clock.instant())) {
             throw new InvalidVerificationTokenException("Invalid or expired password reset token");
         }
-        User user = passwordResetToken.getUser();
+        User user = userService.lockById(passwordResetToken.getUser().getId());
+        if (passwordResetTokenRepository.consume(passwordResetToken.getId()) == 0) {
+            throw new InvalidVerificationTokenException("Invalid or expired password reset token");
+        }
         user.setPasswordHash(userService.hashPassword(request.newPassword()));
         userService.logoutAllSessions(user.getId());
         passwordResetTokenRepository.deleteByUserId(user.getId());
