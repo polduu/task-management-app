@@ -1,0 +1,44 @@
+package com.polduu.service;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.stereotype.Service;
+
+@Service 
+public class SmtpEmailSender implements EmailSender {
+    
+    private final JavaMailSender javaMailSender;
+    private final String mailFrom;
+    private final String frontendUrl;
+
+    public SmtpEmailSender(JavaMailSender javaMailSender, 
+                            @Value ("${app.mail.from}")String mailFrom, 
+                            @Value ("${app.frontend.url}")String frontendUrl) {
+        this.javaMailSender = javaMailSender;
+        this.mailFrom = mailFrom;
+        this.frontendUrl = frontendUrl;
+    }
+
+    @Override 
+    public void sendVerification(String email, String token) {
+        SimpleMailMessage message = new SimpleMailMessage();
+        message.setFrom(mailFrom);
+        message.setTo(email);
+        message.setSubject("Verify your email address");
+        message.setText("Please verify your email address by clicking the following link: " + frontendUrl + "/#token=" + token 
+        + "\n\nThe link expires in 24 hours. If you did not sign up, ignore this email.");
+        javaMailSender.send(message);
+    }
+
+    @Override
+    public void sendAlreadyRegistered(String email) {
+        SimpleMailMessage message = new SimpleMailMessage();
+        message.setFrom(mailFrom);
+        message.setTo(email);
+        message.setSubject("You are already registered");
+        message.setText("Someone tried to register (hopefully you) with your email address, but it is already registered. If this was you, please log in. If not, ignore this email.");
+        javaMailSender.send(message);
+    }
+
+}

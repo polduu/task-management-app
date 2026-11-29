@@ -31,6 +31,7 @@ import com.polduu.security.SecurityConfig;
 import com.polduu.service.RefreshTokenService;
 import com.polduu.service.AccountLinkingService;
 import com.polduu.service.UserService;
+import com.polduu.service.EmailVerificationService;
 
 // Each test uses its own IP or user, so counters don't leak between them
 @WebMvcTest(value = AuthController.class, properties = {
@@ -45,6 +46,7 @@ class RateLimitTest {
     @Autowired MockMvc mockMvc;
 
     @MockitoBean UserService userService;
+    @MockitoBean EmailVerificationService emailVerificationService;
     @MockitoBean AccountLinkingService accountLinkingService;
     @MockitoBean JwtService jwtService;
     @MockitoBean RefreshTokenService refreshTokenService;
@@ -77,6 +79,14 @@ class RateLimitTest {
         mockMvc.perform(google()).andExpect(status().isOk());
 
         mockMvc.perform(google()).andExpect(status().isTooManyRequests());
+    }
+
+    // Limits password guessing against a verification link
+    @Test
+    void verifyEmail_isLimitedPerIp() throws Exception {
+        mockMvc.perform(verifyEmail().with(from("10.0.0.6"))).andExpect(status().isCreated());
+
+        mockMvc.perform(verifyEmail().with(from("10.0.0.6"))).andExpect(status().isTooManyRequests());
     }
 
     @Test
@@ -133,6 +143,14 @@ class RateLimitTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {"idToken":"id-token"}
+                        """);
+    }
+
+    private static MockHttpServletRequestBuilder verifyEmail() {
+        return post("/api/auth/verify-email")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"token":"mail-token","password":"secret123"}
                         """);
     }
 

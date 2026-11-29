@@ -15,6 +15,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -34,6 +35,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.test.web.servlet.MockMvc;
 
 import com.polduu.dto.auth.AuthResponseDto;
+import com.polduu.dto.auth.UserRegisterRequestDto;
 import org.springframework.web.client.RestClientException;
 import com.polduu.dto.user.UserResponseDto;
 import com.polduu.exception.ConflictException;
@@ -48,6 +50,9 @@ import com.polduu.security.SecurityConfig;
 import com.polduu.service.RefreshTokenService;
 import com.polduu.service.AccountLinkingService;
 import com.polduu.service.UserService;
+import com.polduu.service.EmailVerificationService;
+import com.polduu.dto.auth.VerifyEmailRequestDto;
+import com.polduu.exception.InvalidVerificationTokenException;
 
 @WebMvcTest(AuthController.class)
 @Import({SecurityConfig.class, GlobalExceptionHandler.class, AppConfig.class, RateLimiter.class})
@@ -56,6 +61,7 @@ class AuthControllerTest {
         @Autowired MockMvc mockMvc;
 
         @MockitoBean UserService userService;
+        @MockitoBean EmailVerificationService emailVerificationService;
         @MockitoBean AccountLinkingService accountLinkingService;
         @MockitoBean JwtService jwtService; // lo necesita JwtAuthenticationFilter
         @MockitoBean RefreshTokenService refreshTokenService; // idem
@@ -65,6 +71,9 @@ class AuthControllerTest {
         private static final String FULLNAME = "Pol";
         private static final String REFRESH_TOKEN = "refresh";
         private static final String ACCESS_TOKEN = "access";
+        private static final String VERIFY_BODY = """
+                {"token":"mail-token","password":"secret123"}
+                """;
 
         // Login Tests
 
@@ -143,19 +152,15 @@ class AuthControllerTest {
 
         // Register Tests
         @Test
-        void register_withValidBody_returns201() throws Exception {
-                var response = new AuthResponseDto(ACCESS_TOKEN, REFRESH_TOKEN, 900L, 
-                        new UserResponseDto(UUID.randomUUID(), USERNAME, EMAIL, FULLNAME, null));
-                when(userService.createUser(any())).thenReturn(response);
-
+        void register_withValidBody_returns202WithoutTokens() throws Exception {
                 mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                        {"username":"pol","email":"pol@test.com","password":"secret123", "fullName":"Pol"}
-                        """))
-                        .andExpect(status().isCreated())
-                        .andExpect(jsonPath("$.accessToken").value("access"))
-                        .andExpect(jsonPath("$.refreshToken").value("refresh"));
+                        .content(registerBody("pol", EMAIL, "secret123", "Pol")))
+                        .andExpect(status().isAccepted())
+                        .andExpect(content().string(""));
+
+                verify(emailVerificationService).register(new UserRegisterRequestDto("pol", EMAIL, "secret123", "Pol"));
+                verify(userService, never()).createUser(any());
         }
 
         @Test
@@ -167,18 +172,16 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.fieldErrors").exists());
         }
 
-        @Test 
-        void register_withExistingEmail_returns409() throws Exception {
-                when(userService.createUser(any()))
-                        .thenThrow(new ConflictException("Email already exists"));
+        @Test
+        void register_withExistingUsername_returns409() throws Exception {
+                doThrow(new ConflictException("Username already taken"))
+                        .when(emailVerificationService).register(any());
 
                 mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                        {"username":"pol","email":"pol@test.com","password":"secret123", "fullName":"Pol"}
-                        """))
+                        .content(registerBody("pol", EMAIL, "secret123", "Pol")))
                         .andExpect(status().isConflict())
-                        .andExpect(jsonPath("$.message").value("Email already exists"));
+                        .andExpect(jsonPath("$.message").value("Username already taken"));
         }
 
         @Test
@@ -212,7 +215,7 @@ class AuthControllerTest {
                         .andExpect(status().isBadRequest())
                         .andExpect(jsonPath("$.fieldErrors.username").exists());
 
-                verify(userService, never()).createUser(any());
+                verify(emailVerificationService, never()).register(any());
         }
 
         @Test
@@ -226,14 +229,11 @@ class AuthControllerTest {
 
         // BCrypt only uses the first 72 bytes; "ñ" takes 2 bytes in UTF-8
         @Test
-        void register_withPasswordOf72Bytes_returns201() throws Exception {
-                when(userService.createUser(any())).thenReturn(new AuthResponseDto(ACCESS_TOKEN, REFRESH_TOKEN, 900L,
-                        new UserResponseDto(UUID.randomUUID(), USERNAME, EMAIL, FULLNAME, null)));
-
+        void register_withPasswordOf72Bytes_returns202() throws Exception {
                 mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(registerBody("pol", "pol@test.com", "ñ".repeat(36), "Pol")))
-                        .andExpect(status().isCreated());
+                        .andExpect(status().isAccepted());
         }
 
         @Test
@@ -244,20 +244,17 @@ class AuthControllerTest {
                         .andExpect(status().isBadRequest())
                         .andExpect(jsonPath("$.fieldErrors.password").value("Password is too long"));
 
-                verify(userService, never()).createUser(any());
+                verify(emailVerificationService, never()).register(any());
         }
 
         @Test
         void register_normalizesEmailToLowercase() throws Exception {
-                when(userService.createUser(any())).thenReturn(new AuthResponseDto(ACCESS_TOKEN, REFRESH_TOKEN, 900L,
-                        new UserResponseDto(UUID.randomUUID(), USERNAME, EMAIL, FULLNAME, null)));
-
                 mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(registerBody("pol", " Pol@Test.COM ", "secret123", "Pol")))
-                        .andExpect(status().isCreated());
+                        .andExpect(status().isAccepted());
 
-                verify(userService).createUser(argThat(request -> request.email().equals("pol@test.com")));
+                verify(emailVerificationService).register(argThat(request -> request.email().equals("pol@test.com")));
         }
 
         @Test
@@ -279,6 +276,58 @@ class AuthControllerTest {
                 return """
                         {"username":"%s","email":"%s","password":"%s","fullName":"%s"}
                         """.formatted(username, email, password, fullName);
+        }
+
+        /*------------------------------------------------------------------------------------------------*/
+
+        // Verify Email Tests
+
+        @Test
+        void verifyEmail_withoutAccessToken_returns201WithTokens() throws Exception {
+                when(emailVerificationService.verify(new VerifyEmailRequestDto("mail-token", "secret123")))
+                        .thenReturn(new AuthResponseDto(ACCESS_TOKEN, REFRESH_TOKEN, 900L,
+                                new UserResponseDto(UUID.randomUUID(), USERNAME, EMAIL, FULLNAME, null)));
+
+                mockMvc.perform(post("/api/auth/verify-email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VERIFY_BODY))
+                        .andExpect(status().isCreated())
+                        .andExpect(jsonPath("$.accessToken").value(ACCESS_TOKEN))
+                        .andExpect(jsonPath("$.refreshToken").value(REFRESH_TOKEN));
+        }
+
+        @Test
+        void verifyEmail_withEmptyBody_returns400WithFieldErrors() throws Exception {
+                mockMvc.perform(post("/api/auth/verify-email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                        .andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.fieldErrors.token").exists())
+                        .andExpect(jsonPath("$.fieldErrors.password").exists());
+
+                verify(emailVerificationService, never()).verify(any());
+        }
+
+        @Test
+        void verifyEmail_withUnknownToken_returns400() throws Exception {
+                when(emailVerificationService.verify(any()))
+                        .thenThrow(new InvalidVerificationTokenException("Invalid or expired verification token"));
+
+                mockMvc.perform(post("/api/auth/verify-email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VERIFY_BODY))
+                        .andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.message").value("Invalid or expired verification token"));
+        }
+
+        @Test
+        void verifyEmail_withWrongPassword_returns401() throws Exception {
+                when(emailVerificationService.verify(any())).thenThrow(new InvalidCredentialsException());
+
+                mockMvc.perform(post("/api/auth/verify-email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VERIFY_BODY))
+                        .andExpect(status().isUnauthorized());
         }
 
         /*------------------------------------------------------------------------------------------------*/

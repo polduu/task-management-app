@@ -11,6 +11,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.web.client.RestClient;
+import org.springframework.scheduling.annotation.EnableAsync;
 
 import com.google.api.client.googleapis.auth.oauth2.GoogleIdTokenVerifier;
 import com.google.api.client.http.javanet.NetHttpTransport;
@@ -18,6 +19,7 @@ import com.google.api.client.json.gson.GsonFactory;
 
 @Configuration
 @EnableScheduling
+@EnableAsync
 public class AppConfig {
 
     // Injected instead of calling Instant.now() so time-dependent logic can be tested

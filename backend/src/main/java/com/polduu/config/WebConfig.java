@@ -19,6 +19,7 @@ public class WebConfig implements WebMvcConfigurer {
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(rateLimitInterceptor).addPathPatterns(
                 "/api/auth/register",
+                "/api/auth/verify-email",
                 "/api/auth/login",
                 "/api/auth/google",
                 "/api/auth/github",

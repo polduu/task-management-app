@@ -1,0 +1,27 @@
+package com.polduu.service;
+
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionalEventListener;
+
+@Component 
+public class EmailEventListener {
+    
+    private final EmailSender emailSender;
+
+    public EmailEventListener(EmailSender emailSender) {
+        this.emailSender = emailSender;
+    }
+
+    @Async 
+    @TransactionalEventListener 
+    public void onVerificationRequestedEvent(VerificationRequestedEvent event) {
+        emailSender.sendVerification(event.email(), event.token());
+    }
+
+    @Async
+    @TransactionalEventListener
+    public void onAlreadyRegisteredEvent(AlreadyRegisteredEvent event) {
+        emailSender.sendAlreadyRegistered(event.email());
+    }
+}
