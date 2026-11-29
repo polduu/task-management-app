@@ -178,7 +178,7 @@ public class UserService {
 
     public AuthResponseDto logInUser(UserLoginRequestDto request) {
         
-        Optional<User> found = userRepository.findByEmail(request.email());
+        Optional<User> found = userRepository.findByEmailForUpdate(request.email());
         String storedHash = found.map(User::getPasswordHash).orElse(null);
 
         // Always run the hash comparison, even when it can't succeed (see dummyPasswordHash)

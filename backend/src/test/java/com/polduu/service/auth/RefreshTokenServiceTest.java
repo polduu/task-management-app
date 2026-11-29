@@ -3,6 +3,8 @@ package com.polduu.service.auth;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -21,6 +23,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -28,6 +31,7 @@ import com.polduu.exception.InvalidRefreshTokenException;
 import com.polduu.model.RefreshToken;
 import com.polduu.model.User;
 import com.polduu.repository.RefreshTokenRepository;
+import com.polduu.repository.UserRepository;
 
 @ExtendWith(MockitoExtension.class)
 class RefreshTokenServiceTest {
@@ -38,6 +42,7 @@ class RefreshTokenServiceTest {
     private static final String RAW_TOKEN = "raw-token";
 
     @Mock RefreshTokenRepository refreshTokenRepository;
+    @Mock UserRepository userRepository;
 
     private RefreshTokenService service;
     private User user;
@@ -45,9 +50,11 @@ class RefreshTokenServiceTest {
     @BeforeEach
     void setUp() {
         service = new RefreshTokenService(refreshTokenRepository, Clock.fixed(NOW, ZoneOffset.UTC),
-                IDLE_TIMEOUT, MAX_SESSION_AGE);
+                IDLE_TIMEOUT, MAX_SESSION_AGE, userRepository);
         user = User.builder().id(UUID.randomUUID()).username("pol").email("pol@test.com")
                 .fullName("Pol").build();
+        // Lenient: only the operations that create or revoke sessions lock the user
+        lenient().when(userRepository.findByIdForUpdate(user.getId())).thenReturn(Optional.of(user));
     }
 
     /*----------------------------------------------------------------------------- */
@@ -238,6 +245,52 @@ class RefreshTokenServiceTest {
     void hash_isAStableSha256Hex() {
         assertThat(RefreshTokenService.hash("abc"))
                 .isEqualTo("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    }
+
+    /*----------------------------------------------------------------------------- */
+    // The user is locked before touching their sessions
+
+    @Test
+    void startSession_locksTheUserBeforeReadingTheirSessions() {
+        service.startSession(user);
+
+        InOrder order = inOrder(userRepository, refreshTokenRepository);
+        order.verify(userRepository).findByIdForUpdate(user.getId());
+        order.verify(refreshTokenRepository).findActiveSessionTokens(user.getId(), NOW);
+    }
+
+    @Test
+    void rotate_locksTheUserBeforeMarkingTheToken() {
+        RefreshToken current = token();
+        stubLookup(current);
+        when(refreshTokenRepository.markUsed(current.getId(), NOW)).thenReturn(1);
+
+        service.rotate(RAW_TOKEN);
+
+        InOrder order = inOrder(userRepository, refreshTokenRepository);
+        order.verify(userRepository).findByIdForUpdate(user.getId());
+        order.verify(refreshTokenRepository).markUsed(current.getId(), NOW);
+    }
+
+    @Test
+    void endSession_locksTheUserBeforeRevoking() {
+        RefreshToken current = token();
+        stubLookup(current);
+
+        service.endSession(RAW_TOKEN);
+
+        InOrder order = inOrder(userRepository, refreshTokenRepository);
+        order.verify(userRepository).findByIdForUpdate(user.getId());
+        order.verify(refreshTokenRepository).revokeFamily(current.getFamilyId(), NOW);
+    }
+
+    @Test
+    void endAllSessions_locksTheUserBeforeRevoking() {
+        service.endAllSessions(user.getId());
+
+        InOrder order = inOrder(userRepository, refreshTokenRepository);
+        order.verify(userRepository).findByIdForUpdate(user.getId());
+        order.verify(refreshTokenRepository).revokeAllForUser(user.getId(), NOW);
     }
 
     /*----------------------------------------------------------------------------- */

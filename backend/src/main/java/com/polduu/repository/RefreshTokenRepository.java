@@ -24,7 +24,7 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, UUID
 
     // Atomic: when two requests use the same token at once, only one gets 1
     @Modifying(flushAutomatically = true)
-    @Query("update RefreshToken t set t.usedAt = :now where t.id = :id and t.usedAt is null")
+    @Query("update RefreshToken t set t.usedAt = :now where t.id = :id and t.usedAt is null and t.revokedAt is null")
     int markUsed(UUID id, Instant now);
 
     @Modifying(flushAutomatically = true)
