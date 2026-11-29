@@ -251,4 +251,22 @@ public class UserService {
     public void logoutAllSessions(UUID userId) {
         refreshTokenService.endAllSessions(userId);
     }
+
+    public boolean existsByUsername(String username) {
+        return userRepository.existsByUsername(username);
+    }
+
+    public boolean existsByEmail(String email) {
+        return userRepository.existsByEmail(email);
+    }
+
+    public String hashPassword(String password) {
+        return passwordEncoder.encode(password);
+    }
+
+    public void checkPasswordHashMatches(String password, String passwordHash) {
+        if (!passwordEncoder.matches(password, passwordHash)) {
+            throw new InvalidCredentialsException();
+        }
+    }
 }

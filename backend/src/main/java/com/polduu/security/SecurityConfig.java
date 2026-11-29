@@ -57,6 +57,7 @@ public class SecurityConfig {
             // Auth público
             .requestMatchers(HttpMethod.POST,
                 "/api/auth/register",
+                "/api/auth/verify-email",
                 "/api/auth/login",
                 "/api/auth/logout",
                 "/api/auth/refresh",

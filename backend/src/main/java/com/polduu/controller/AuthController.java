@@ -22,9 +22,11 @@ import com.polduu.dto.auth.RefreshTokenRequestDto;
 import com.polduu.dto.auth.UnlinkAccountRequestDto;
 import com.polduu.dto.auth.UserLoginRequestDto;
 import com.polduu.dto.auth.UserRegisterRequestDto;
+import com.polduu.dto.auth.VerifyEmailRequestDto;
 import com.polduu.model.AuthProvider;
 import com.polduu.security.RateLimiter;
 import com.polduu.service.AccountLinkingService;
+import com.polduu.service.EmailVerificationService;
 import com.polduu.service.UserService;
 
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -42,19 +44,28 @@ public class AuthController {
     private final UserService userService;
     private final AccountLinkingService accountLinkingService;
     private final RateLimiter rateLimiter;
+    private final EmailVerificationService emailVerificationService;
 
     public AuthController(UserService userService, AccountLinkingService accountLinkingService,
-            RateLimiter rateLimiter) {
+            RateLimiter rateLimiter, EmailVerificationService emailVerificationService) {
         this.rateLimiter = rateLimiter;
         this.userService = userService;
         this.accountLinkingService = accountLinkingService;
+        this.emailVerificationService = emailVerificationService;
     }
 
     @PostMapping ("/register")
-    @ResponseStatus (code = HttpStatus.CREATED)
-    public AuthResponseDto createUser(@Valid @RequestBody UserRegisterRequestDto user) {
+    @ResponseStatus (code = HttpStatus.ACCEPTED)
+    public void register(@Valid @RequestBody UserRegisterRequestDto user) {
         log.info("Register endpoint hit");
-        return userService.createUser(user);
+        emailVerificationService.register(user);
+    }
+
+    @PostMapping ("/verify-email")
+    @ResponseStatus (code = HttpStatus.CREATED)
+    public AuthResponseDto verifyEmail(@Valid @RequestBody VerifyEmailRequestDto request) {
+        log.info("Verify email endpoint hit");
+        return emailVerificationService.verify(request);
     }
 
     @PostMapping ("/google")
