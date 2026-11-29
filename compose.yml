@@ -34,6 +34,14 @@ services:
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
       GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:?GITHUB_CLIENT_ID is required}
       GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:?GITHUB_CLIENT_SECRET is required}
+      MAIL_HOST: ${MAIL_HOST:-mailpit}
+      MAIL_PORT: ${MAIL_PORT:-1025}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-no.reply@localhost}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+      MAIL_SMTP_AUTH: ${MAIL_SMTP_AUTH:-false}
+      MAIL_SMTP_STARTTLS: ${MAIL_SMTP_STARTTLS:-false}
     ports:
       - "8080:8080"
     depends_on:
@@ -52,6 +60,17 @@ services:
       - "3000:80"
     depends_on:
       - backend
+    networks:
+      - app-network
+
+  # 4. Mailpit (Email Verification and Testing)
+  mailpit:
+    image: axllent/mailpit:v1.34.0
+    container_name: mailpit
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8025:8025"
+      - "127.0.0.1:1025:1025"
     networks:
       - app-network
 

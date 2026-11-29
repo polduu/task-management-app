@@ -33,6 +33,45 @@ project-management-app/
 └── .github/          # CI/CD workflows
 ```
 
+## Running locally
+
+Copy `.env.example` to `.env`, replace the `change-me` values and start everything:
+
+```bash
+docker compose up --build
+```
+
+The API listens on `http://localhost:8080` (Swagger UI at `/swagger-ui.html`).
+
+## Email verification
+
+Registering does not create the account right away:
+
+1. `POST /api/auth/register` stores a pending registration and sends an email (`202`).
+2. The email links to `FRONTEND_URL/#token=...`. The link expires in 24 hours.
+3. `POST /api/auth/verify-email` with the token and the password creates the account and signs in (`201`).
+
+The frontend screen for the link is not built yet, so call the endpoint from Swagger with the
+token from the email.
+
+Locally, [Mailpit](https://mailpit.axllent.org) catches every email and nothing is really sent:
+read them at `http://localhost:8025`.
+
+| Variable | Default in Docker Compose | Purpose |
+|---|---|---|
+| `MAIL_HOST` | `mailpit` | SMTP server |
+| `MAIL_PORT` | `1025` | SMTP port |
+| `MAIL_USERNAME` | empty | SMTP user |
+| `MAIL_PASSWORD` | empty | SMTP password |
+| `MAIL_SMTP_AUTH` | `false` | Set to `true` for a real provider |
+| `MAIL_SMTP_STARTTLS` | `false` | Set to `true` to require an encrypted connection |
+| `MAIL_FROM` | `no.reply@localhost` | Sender address |
+| `FRONTEND_URL` | `http://localhost:3000` | Base URL of the link in the email |
+
+Do not deploy with Mailpit: set these variables to a real SMTP provider.
+
+When the backend runs outside Docker, `MAIL_HOST` defaults to `localhost`.
+
 ## Backend development
 
 Run backend tests from the `backend` directory:
