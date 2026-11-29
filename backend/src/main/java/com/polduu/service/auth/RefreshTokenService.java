@@ -4,6 +4,7 @@ import com.polduu.exception.InvalidRefreshTokenException;
 import com.polduu.model.RefreshToken;
 import com.polduu.model.User;
 import com.polduu.repository.RefreshTokenRepository;
+import com.polduu.repository.UserRepository;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -45,14 +46,16 @@ public class RefreshTokenService {
     private final Duration idleTimeout;
     private final Duration maxSessionAge;
     private final SecureRandom secureRandom = new SecureRandom();
+    private final UserRepository userRepository;
 
     public RefreshTokenService(RefreshTokenRepository refreshTokenRepository, Clock clock,
             @Value("${jwt.refresh-expiration:7d}") Duration idleTimeout,
-            @Value("${jwt.refresh-max-session-age:30d}") Duration maxSessionAge) {
+            @Value("${jwt.refresh-max-session-age:30d}") Duration maxSessionAge, UserRepository userRepository) {
         this.refreshTokenRepository = refreshTokenRepository;
         this.clock = clock;
         this.idleTimeout = idleTimeout;
         this.maxSessionAge = maxSessionAge;
+        this.userRepository = userRepository;
     }
 
     public record Session(UUID id, String refreshToken) {}
@@ -63,6 +66,7 @@ public class RefreshTokenService {
     @Transactional
     public Session startSession(User user) {
         Instant now = clock.instant();
+        lockUser(user.getId());
         List<RefreshToken> active = refreshTokenRepository.findActiveSessionTokens(user.getId(), now);
         int excess = active.size() - (MAX_SESSIONS_PER_USER - 1);
         for (int i = 0; i < excess; i++) {
@@ -78,7 +82,8 @@ public class RefreshTokenService {
         Instant now = clock.instant();
         RefreshToken current = refreshTokenRepository.findByTokenHash(hash(rawToken))
                 .orElseThrow(RefreshTokenService::invalid);
-
+        lockUser(current.getUser().getId());
+        
         if (current.getRevokedAt() != null) {
             throw invalid();
         }
@@ -110,7 +115,10 @@ public class RefreshTokenService {
     @Transactional
     public void endSession(String rawToken) {
         refreshTokenRepository.findByTokenHash(hash(rawToken))
-                .ifPresent(token -> refreshTokenRepository.revokeFamily(token.getFamilyId(), clock.instant()));
+                .ifPresent(token -> {
+                    lockUser(token.getUser().getId());
+                    refreshTokenRepository.revokeFamily(token.getFamilyId(), clock.instant());
+                });
     }
 
     @Transactional(readOnly = true)
@@ -128,6 +136,7 @@ public class RefreshTokenService {
 
     @Transactional
     public void endAllSessions(UUID userId) {
+        lockUser(userId);
         refreshTokenRepository.revokeAllForUser(userId, clock.instant());
     }
 
@@ -174,5 +183,9 @@ public class RefreshTokenService {
 
     private static InvalidRefreshTokenException invalid() {
         return new InvalidRefreshTokenException("Invalid refresh token");
+    }
+
+    private void lockUser(UUID userId) {
+        userRepository.findByIdForUpdate(userId);
     }
 }

@@ -145,7 +145,7 @@ class UserServiceTest {
     @Test
     void logInUser_withValidCredentials_returnsTokens() {
         User user = buildUser();
-        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+        when(userRepository.findByEmailForUpdate(EMAIL)).thenReturn(Optional.of(user));
         when(passwordEncoder.matches(PASSWORD, HASH)).thenReturn(true);
         when(refreshTokenService.startSession(user))
                 .thenReturn(new RefreshTokenService.Session(sessionId, "refresh"));
@@ -161,7 +161,7 @@ class UserServiceTest {
 
     @Test
     void logInUser_withUnknownEmail_throwsInvalidRequestException() {
-        when(userRepository.findByEmail("ghost@test.com")).thenReturn(Optional.empty());
+        when(userRepository.findByEmailForUpdate("ghost@test.com")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> userService.logInUser(new UserLoginRequestDto("ghost@test.com", PASSWORD)))
                 .isInstanceOf(InvalidCredentialsException.class);
@@ -175,7 +175,7 @@ class UserServiceTest {
     void logInUser_withUnknownEmail_stillChecksPasswordAgainstARealHash() {
         PasswordEncoder realEncoder = spy(new BCryptPasswordEncoder(4));
         UserService service = new UserService(userRepository, realEncoder, jwtService, refreshTokenService, userMapper, null, userIdentityRepository, null, null);
-        when(userRepository.findByEmail("ghost@test.com")).thenReturn(Optional.empty());
+        when(userRepository.findByEmailForUpdate("ghost@test.com")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.logInUser(new UserLoginRequestDto("ghost@test.com", PASSWORD)))
                 .isInstanceOf(InvalidCredentialsException.class);
@@ -190,7 +190,7 @@ class UserServiceTest {
         UserService service = new UserService(userRepository, realEncoder, jwtService, refreshTokenService, userMapper, null, userIdentityRepository, null, null);
         User oauthUser = buildUser();
         oauthUser.setPasswordHash(null);
-        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(oauthUser));
+        when(userRepository.findByEmailForUpdate(EMAIL)).thenReturn(Optional.of(oauthUser));
 
         assertThatThrownBy(() -> service.logInUser(new UserLoginRequestDto(EMAIL, PASSWORD)))
                 .isInstanceOf(InvalidCredentialsException.class);
@@ -202,7 +202,7 @@ class UserServiceTest {
     @Test
     void logInUser_withWrongPassword_throwsInvalidRequestException() {
         User user = buildUser();
-        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+        when(userRepository.findByEmailForUpdate(EMAIL)).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("wrong", HASH)).thenReturn(false);
 
         assertThatThrownBy(() -> userService.logInUser(new UserLoginRequestDto(EMAIL, "wrong")))
