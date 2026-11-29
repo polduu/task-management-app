@@ -47,10 +47,13 @@ import com.polduu.exception.InvalidRefreshTokenException;
 import com.polduu.security.JwtService;
 import com.polduu.security.RateLimiter;
 import com.polduu.security.SecurityConfig;
-import com.polduu.service.auth.RefreshTokenService;
-import com.polduu.service.auth.AccountLinkingService;
 import com.polduu.service.UserService;
+import com.polduu.service.auth.AccountLinkingService;
 import com.polduu.service.auth.EmailVerificationService;
+import com.polduu.service.auth.PasswordResetService;
+import com.polduu.dto.auth.ForgotPasswordRequestDto;
+import com.polduu.dto.auth.ResetPasswordRequestDto;
+import com.polduu.service.auth.RefreshTokenService;
 import com.polduu.dto.auth.VerifyEmailRequestDto;
 import com.polduu.exception.InvalidVerificationTokenException;
 
@@ -62,6 +65,7 @@ class AuthControllerTest {
 
         @MockitoBean UserService userService;
         @MockitoBean EmailVerificationService emailVerificationService;
+        @MockitoBean PasswordResetService passwordResetService;
         @MockitoBean AccountLinkingService accountLinkingService;
         @MockitoBean JwtService jwtService; // lo necesita JwtAuthenticationFilter
         @MockitoBean RefreshTokenService refreshTokenService; // idem
@@ -328,6 +332,76 @@ class AuthControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(VERIFY_BODY))
                         .andExpect(status().isUnauthorized());
+        }
+
+        /*------------------------------------------------------------------------------------------------*/
+
+        // Password Reset Tests
+
+        @Test
+        void forgotPassword_withoutAccessToken_returns202AndNormalizesEmail() throws Exception {
+                mockMvc.perform(post("/api/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":" Pol@Test.com "}
+                                """))
+                        .andExpect(status().isAccepted())
+                        .andExpect(content().string(""));
+
+                verify(passwordResetService).forgotPassword(new ForgotPasswordRequestDto(EMAIL));
+        }
+
+        @Test
+        void forgotPassword_withInvalidEmail_returns400() throws Exception {
+                mockMvc.perform(post("/api/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"not-an-email"}
+                                """))
+                        .andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.fieldErrors.email").exists());
+
+                verify(passwordResetService, never()).forgotPassword(any());
+        }
+
+        @Test
+        void resetPassword_withoutAccessToken_returns204() throws Exception {
+                mockMvc.perform(post("/api/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(resetBody("new-secret")))
+                        .andExpect(status().isNoContent());
+
+                verify(passwordResetService).resetPassword(new ResetPasswordRequestDto("mail-token", "new-secret"));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"12345", "ññññññññññññññññññññññññññññññññññññña"})
+        void resetPassword_withInvalidPassword_returns400(String password) throws Exception {
+                mockMvc.perform(post("/api/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(resetBody(password)))
+                        .andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.fieldErrors.newPassword").exists());
+
+                verify(passwordResetService, never()).resetPassword(any());
+        }
+
+        @Test
+        void resetPassword_withInvalidToken_returns400() throws Exception {
+                doThrow(new InvalidVerificationTokenException("Invalid or expired password reset token"))
+                        .when(passwordResetService).resetPassword(any());
+
+                mockMvc.perform(post("/api/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(resetBody("new-secret")))
+                        .andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.message").value("Invalid or expired password reset token"));
+        }
+
+        private static String resetBody(String password) {
+                return """
+                        {"token":"mail-token","newPassword":"%s"}
+                        """.formatted(password);
         }
 
         /*------------------------------------------------------------------------------------------------*/

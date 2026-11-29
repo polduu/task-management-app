@@ -28,10 +28,11 @@ import com.polduu.exception.GlobalExceptionHandler;
 import com.polduu.security.JwtService;
 import com.polduu.security.RateLimiter;
 import com.polduu.security.SecurityConfig;
-import com.polduu.service.auth.RefreshTokenService;
-import com.polduu.service.auth.AccountLinkingService;
 import com.polduu.service.UserService;
+import com.polduu.service.auth.AccountLinkingService;
 import com.polduu.service.auth.EmailVerificationService;
+import com.polduu.service.auth.PasswordResetService;
+import com.polduu.service.auth.RefreshTokenService;
 
 // Each test uses its own IP or user, so counters don't leak between them
 @WebMvcTest(value = AuthController.class, properties = {
@@ -47,6 +48,7 @@ class RateLimitTest {
 
     @MockitoBean UserService userService;
     @MockitoBean EmailVerificationService emailVerificationService;
+    @MockitoBean PasswordResetService passwordResetService;
     @MockitoBean AccountLinkingService accountLinkingService;
     @MockitoBean JwtService jwtService;
     @MockitoBean RefreshTokenService refreshTokenService;
@@ -87,6 +89,15 @@ class RateLimitTest {
         mockMvc.perform(verifyEmail().with(from("10.0.0.6"))).andExpect(status().isCreated());
 
         mockMvc.perform(verifyEmail().with(from("10.0.0.6"))).andExpect(status().isTooManyRequests());
+    }
+
+    @Test
+    void passwordReset_isLimitedPerIpOnBothRoutes() throws Exception {
+        mockMvc.perform(forgotPassword().with(from("10.0.0.7"))).andExpect(status().isAccepted());
+        mockMvc.perform(forgotPassword().with(from("10.0.0.7"))).andExpect(status().isTooManyRequests());
+
+        mockMvc.perform(resetPassword().with(from("10.0.0.7"))).andExpect(status().isNoContent());
+        mockMvc.perform(resetPassword().with(from("10.0.0.7"))).andExpect(status().isTooManyRequests());
     }
 
     @Test
@@ -151,6 +162,22 @@ class RateLimitTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {"token":"mail-token","password":"secret123"}
+                        """);
+    }
+
+    private static MockHttpServletRequestBuilder forgotPassword() {
+        return post("/api/auth/forgot-password")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"email":"pol@test.com"}
+                        """);
+    }
+
+    private static MockHttpServletRequestBuilder resetPassword() {
+        return post("/api/auth/reset-password")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"token":"mail-token","newPassword":"secret123"}
                         """);
     }
 

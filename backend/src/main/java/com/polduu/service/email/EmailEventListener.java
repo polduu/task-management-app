@@ -24,4 +24,16 @@ public class EmailEventListener {
     public void onAlreadyRegisteredEvent(AlreadyRegisteredEvent event) {
         emailSender.sendAlreadyRegistered(event.email());
     }
+
+    @Async
+    @TransactionalEventListener
+    public void onPasswordResetRequestedEvent(PasswordResetRequestedEvent event) {
+        emailSender.sendPasswordReset(event.email(), event.token());    
+    }
+
+    @Async
+    @TransactionalEventListener
+    public void onPasswordChangedEvent(PasswordChangedEvent event) {
+        emailSender.sendPasswordResetConfirmation(event.email());  
+    }
 }

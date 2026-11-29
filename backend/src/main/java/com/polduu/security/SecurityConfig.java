@@ -62,7 +62,9 @@ public class SecurityConfig {
                 "/api/auth/logout",
                 "/api/auth/refresh",
                 "/api/auth/google",
-                "/api/auth/github").permitAll()
+                "/api/auth/github",
+                "/api/auth/forgot-password",
+                "/api/auth/reset-password").permitAll()
             // Swagger (solo en desarrollo, ver nota abajo)
             .requestMatchers(
                 "/v3/api-docs/**",
