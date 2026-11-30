@@ -83,6 +83,24 @@ When the backend runs outside Docker, `MAIL_HOST` defaults to `localhost`.
 Accounts created with Google or GitHub can use it to set their first password. As with email
 verification, there is no frontend screen yet, and the same mail settings apply.
 
+## Account management
+
+These endpoints need an access token and only act on the account it belongs to.
+
+| Endpoint | Body | Effect |
+|---|---|---|
+| `POST /api/auth/change-password` | `currentPassword`, `newPassword` | Changes the password, signs out the other sessions and disables pending reset links |
+| `POST /api/auth/delete-account` | `password` | Permanently deletes the account, its sessions and linked providers |
+| `POST /api/auth/{google,github}/link` | provider credential, `password` | Adds a sign-in method |
+| `POST /api/auth/{google,github}/unlink` | `password` | Removes a sign-in method, never the only one |
+
+All of them answer `204`. Each one asks for the account password. Accounts without one (created with
+Google or GitHub) leave it out and must have signed in during the last 5 minutes; for them
+`change-password` sets the first password. A failed check answers `403`. Attempts are rate limited
+per user.
+
+Each change sends a notice to the account's email. Deleting an account cannot be undone.
+
 ## Backend development
 
 Run backend tests from the `backend` directory:
