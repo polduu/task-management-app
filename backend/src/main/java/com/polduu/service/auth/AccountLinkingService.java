@@ -1,10 +1,9 @@
 package com.polduu.service.auth;
 
-import java.time.Duration;
 import java.util.UUID;
 import java.util.function.Supplier;
 
-import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,13 +16,14 @@ import com.polduu.dto.auth.LinkedAccountsResponseDto;
 import com.polduu.exception.ConflictException;
 import com.polduu.exception.ExternalAccountRejectedException;
 import com.polduu.exception.InvalidCredentialsException;
-import com.polduu.exception.ReauthenticationRequiredException;
 import com.polduu.exception.ResourceNotFoundException;
 import com.polduu.model.AuthProvider;
 import com.polduu.model.User;
 import com.polduu.model.UserIdentity;
 import com.polduu.repository.UserIdentityRepository;
 import com.polduu.repository.UserRepository;
+import com.polduu.service.email.AccountLinkedEvent;
+import com.polduu.service.email.AccountUnlinkedEvent;
 import com.polduu.service.oauth.GitHubClient;
 import com.polduu.service.oauth.GoogleAuthClient;
 
@@ -35,27 +35,25 @@ import lombok.extern.slf4j.Slf4j;
 @Transactional
 public class AccountLinkingService {
 
-    // How fresh a login must be to change sign-in methods on an account without a password
-    static final Duration RECENT_LOGIN_WINDOW = Duration.ofMinutes(5);
 
     private final UserRepository userRepository;
     private final UserIdentityRepository userIdentityRepository;
-    private final PasswordEncoder passwordEncoder;
-    private final RefreshTokenService refreshTokenService;
     private final GoogleAuthClient googleAuthClient;
     private final GitHubClient gitHubClient;
     private final TransactionOperations transactions;
+    private final ReauthenticationService reauthenticationService;
+    private final ApplicationEventPublisher events;
 
     public AccountLinkingService(UserRepository userRepository, UserIdentityRepository userIdentityRepository,
-            PasswordEncoder passwordEncoder, RefreshTokenService refreshTokenService,
-            GoogleAuthClient googleAuthClient, GitHubClient gitHubClient, TransactionOperations transactions) {
+            GoogleAuthClient googleAuthClient, GitHubClient gitHubClient, TransactionOperations transactions, 
+            ReauthenticationService reauthenticationService, ApplicationEventPublisher events) {
         this.userRepository = userRepository;
         this.userIdentityRepository = userIdentityRepository;
-        this.passwordEncoder = passwordEncoder;
-        this.refreshTokenService = refreshTokenService;
         this.googleAuthClient = googleAuthClient;
         this.gitHubClient = gitHubClient;
         this.transactions = transactions;
+        this.reauthenticationService = reauthenticationService;
+        this.events = events;
     }
 
     @Transactional(readOnly = true)
@@ -70,23 +68,23 @@ public class AccountLinkingService {
     }
 
     public void linkGoogleAccount(UUID userId, UUID sessionId, LinkGoogleRequestDto request) {
-        requireReauthentication(findUser(userId), request.password(), sessionId);
+        reauthenticationService.require(findUser(userId), request.password(), sessionId);
 
         GoogleIdToken.Payload payload = verifyExternalAccount(() -> googleAuthClient.verify(request.idToken()));
         if (!Boolean.TRUE.equals(payload.getEmailVerified())) {
             log.warn("Google link rejected for user {}: email not verified", userId);
             throw new ExternalAccountRejectedException();
         }
-        addIdentity(userId, AuthProvider.GOOGLE, payload.getSubject());
+        addIdentity(userId, sessionId, AuthProvider.GOOGLE, payload.getSubject());
     }
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void linkGitHubAccount(UUID userId, UUID sessionId, LinkGitHubRequestDto request) {
-        requireReauthentication(findUser(userId), request.password(), sessionId);
+        reauthenticationService.require(findUser(userId), request.password(), sessionId);
 
         String providerId = verifyExternalAccount(
                 () -> gitHubClient.fetchProfile(gitHubClient.exchangeCode(request.code())).id());
-        transactions.executeWithoutResult(status -> addIdentity(userId, AuthProvider.GITHUB, providerId));
+        transactions.executeWithoutResult(status -> addIdentity(userId, sessionId, AuthProvider.GITHUB, providerId));
     }
 
     // The clients report a rejected token as invalid credentials, which would read as an expired session here
@@ -102,7 +100,7 @@ public class AccountLinkingService {
     public void unlinkAccount(UUID userId, UUID sessionId, AuthProvider provider, String password) {
         User user = userRepository.findByIdForUpdate(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
-        requireReauthentication(user, password, sessionId);
+        reauthenticationService.require(user, password, sessionId);
 
         UserIdentity identity = userIdentityRepository.findByUserIdAndProvider(userId, provider)
                 .orElseThrow(() -> new ResourceNotFoundException("Account not linked"));
@@ -110,22 +108,14 @@ public class AccountLinkingService {
             throw new ConflictException("Cannot unlink the only sign-in method");
         }
         userIdentityRepository.delete(identity);
+        events.publishEvent(new AccountUnlinkedEvent(user.getEmail(), provider));
         log.info("{} account unlinked from user {}", provider, userId);
     }
 
-    // A stolen access token alone must not be enough to change how the account is accessed
-    private void requireReauthentication(User user, String password, UUID sessionId) {
-        if (user.getPasswordHash() != null) {
-            if (password == null || !passwordEncoder.matches(password, user.getPasswordHash())) {
-                throw new ReauthenticationRequiredException("Password confirmation required");
-            }
-        } else if (!refreshTokenService.startedWithin(sessionId, RECENT_LOGIN_WINDOW)) {
-            throw new ReauthenticationRequiredException("Recent login required");
-        }
-    }
-
-    private void addIdentity(UUID userId, AuthProvider provider, String providerId) {
-        User user = findUser(userId);
+    private void addIdentity(UUID userId, UUID sessionId, AuthProvider provider, String providerId) {
+        User user = userRepository.findByIdForUpdate(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        reauthenticationService.requireActiveSession(sessionId);
         boolean linkedElsewhere = userIdentityRepository.findByProviderAndProviderId(provider, providerId)
                 .filter(other -> !other.getUser().getId().equals(userId))
                 .isPresent();
@@ -138,6 +128,7 @@ public class AccountLinkingService {
             throw new ConflictException("External account already linked");
         }
         userIdentityRepository.save(UserIdentity.of(user, provider, providerId));
+        events.publishEvent(new AccountLinkedEvent(user.getEmail(), provider));
         log.info("{} account linked to user {}", provider, userId);
     }
 

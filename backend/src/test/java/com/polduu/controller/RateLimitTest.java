@@ -29,8 +29,10 @@ import com.polduu.security.JwtService;
 import com.polduu.security.RateLimiter;
 import com.polduu.security.SecurityConfig;
 import com.polduu.service.UserService;
+import com.polduu.service.auth.AccountDeletionService;
 import com.polduu.service.auth.AccountLinkingService;
 import com.polduu.service.auth.EmailVerificationService;
+import com.polduu.service.auth.PasswordChangeService;
 import com.polduu.service.auth.PasswordResetService;
 import com.polduu.service.auth.RefreshTokenService;
 
@@ -49,6 +51,8 @@ class RateLimitTest {
     @MockitoBean UserService userService;
     @MockitoBean EmailVerificationService emailVerificationService;
     @MockitoBean PasswordResetService passwordResetService;
+    @MockitoBean AccountDeletionService accountDeletionService;
+    @MockitoBean PasswordChangeService passwordChangeService;
     @MockitoBean AccountLinkingService accountLinkingService;
     @MockitoBean JwtService jwtService;
     @MockitoBean RefreshTokenService refreshTokenService;
@@ -133,6 +137,37 @@ class RateLimitTest {
         mockMvc.perform(unlink("google").with(authentication(user))).andExpect(status().isTooManyRequests());
     }
 
+    // Limits password guessing with a stolen access token, whatever IP it comes from
+    @Test
+    void changePassword_isLimitedPerUserAcrossIps() throws Exception {
+        UsernamePasswordAuthenticationToken user =
+                new UsernamePasswordAuthenticationToken(UUID.randomUUID(), null, List.of());
+        user.setDetails(UUID.randomUUID());
+
+        for (String ip : List.of("10.0.1.1", "10.0.1.2")) {
+            mockMvc.perform(changePassword().with(from(ip)).with(authentication(user)))
+                    .andExpect(status().isNoContent());
+        }
+
+        mockMvc.perform(changePassword().with(from("10.0.1.3")).with(authentication(user)))
+                .andExpect(status().isTooManyRequests());
+    }
+
+    @Test
+    void deleteAccount_sharesTheUserLimitOfTheOtherAccountChanges() throws Exception {
+        UsernamePasswordAuthenticationToken user =
+                new UsernamePasswordAuthenticationToken(UUID.randomUUID(), null, List.of());
+        user.setDetails(UUID.randomUUID());
+
+        for (int i = 0; i < 2; i++) {
+            mockMvc.perform(deleteAccount().with(from("10.0.2." + i)).with(authentication(user)))
+                    .andExpect(status().isNoContent());
+        }
+
+        mockMvc.perform(deleteAccount().with(from("10.0.2.9")).with(authentication(user)))
+                .andExpect(status().isTooManyRequests());
+    }
+
     private static RequestPostProcessor from(String ip) {
         return request -> {
             request.setRemoteAddr(ip);
@@ -178,6 +213,22 @@ class RateLimitTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {"token":"mail-token","newPassword":"secret123"}
+                        """);
+    }
+
+    private static MockHttpServletRequestBuilder changePassword() {
+        return post("/api/auth/change-password")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"currentPassword":"secret123","newPassword":"new-secret456"}
+                        """);
+    }
+
+    private static MockHttpServletRequestBuilder deleteAccount() {
+        return post("/api/auth/delete-account")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"password":"secret123"}
                         """);
     }
 

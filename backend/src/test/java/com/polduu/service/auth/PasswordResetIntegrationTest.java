@@ -87,7 +87,7 @@ class PasswordResetIntegrationTest {
         assertThat(logIn("ana@test.com", NEW_PASSWORD).accessToken()).isNotBlank();
         assertThatThrownBy(() -> userService.refreshToken(new RefreshTokenRequestDto(session.refreshToken())))
                 .isInstanceOf(InvalidRefreshTokenException.class);
-        verify(emailSender, timeout(5000)).sendPasswordResetConfirmation("ana@test.com");
+        verify(emailSender, timeout(5000)).sendPasswordChanged("ana@test.com");
     }
 
     @Test

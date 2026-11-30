@@ -34,6 +34,24 @@ public class EmailEventListener {
     @Async
     @TransactionalEventListener
     public void onPasswordChangedEvent(PasswordChangedEvent event) {
-        emailSender.sendPasswordResetConfirmation(event.email());  
+        emailSender.sendPasswordChanged(event.email());  
+    }
+
+    @Async
+    @TransactionalEventListener
+    public void onAccountLinkedEvent(AccountLinkedEvent event) {
+        emailSender.sendAccountLinked(event.email(), event.provider());
+    }
+
+    @Async
+    @TransactionalEventListener
+    public void onAccountUnlinkedEvent(AccountUnlinkedEvent event) {
+        emailSender.sendAccountUnlinked(event.email(), event.provider());
+    }
+
+    @Async
+    @TransactionalEventListener
+    public void onAccountDeletedEvent(AccountDeletedEvent event) {
+        emailSender.sendAccountDeleted(event.email());
     }
 }

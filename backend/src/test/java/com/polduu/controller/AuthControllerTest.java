@@ -51,6 +51,10 @@ import com.polduu.service.UserService;
 import com.polduu.service.auth.AccountLinkingService;
 import com.polduu.service.auth.EmailVerificationService;
 import com.polduu.service.auth.PasswordResetService;
+import com.polduu.service.auth.AccountDeletionService;
+import com.polduu.dto.auth.DeleteAccountRequestDto;
+import com.polduu.service.auth.PasswordChangeService;
+import com.polduu.dto.auth.ChangePasswordRequestDto;
 import com.polduu.dto.auth.ForgotPasswordRequestDto;
 import com.polduu.dto.auth.ResetPasswordRequestDto;
 import com.polduu.service.auth.RefreshTokenService;
@@ -66,6 +70,8 @@ class AuthControllerTest {
         @MockitoBean UserService userService;
         @MockitoBean EmailVerificationService emailVerificationService;
         @MockitoBean PasswordResetService passwordResetService;
+        @MockitoBean AccountDeletionService accountDeletionService;
+        @MockitoBean PasswordChangeService passwordChangeService;
         @MockitoBean AccountLinkingService accountLinkingService;
         @MockitoBean JwtService jwtService; // lo necesita JwtAuthenticationFilter
         @MockitoBean RefreshTokenService refreshTokenService; // idem
@@ -675,5 +681,117 @@ class AuthControllerTest {
                         new UsernamePasswordAuthenticationToken(userId, null, List.of());
                 token.setDetails(sessionId);
                 return token;
+        }
+
+        // Change password
+
+        @Test
+        void changePassword_usesTheUserAndSessionOfTheToken() throws Exception {
+                UUID userId = UUID.randomUUID();
+                UUID sessionId = UUID.randomUUID();
+                var principal = new UsernamePasswordAuthenticationToken(userId, null, List.of());
+                principal.setDetails(sessionId);
+
+                mockMvc.perform(post("/api/auth/change-password")
+                        .with(authentication(principal))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(changeBody("new-secret")))
+                        .andExpect(status().isNoContent());
+
+                verify(passwordChangeService).changePassword(userId, sessionId,
+                        new ChangePasswordRequestDto("secret123", "new-secret"));
+        }
+
+        @Test
+        void changePassword_withoutAccessToken_returns401() throws Exception {
+                mockMvc.perform(post("/api/auth/change-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(changeBody("new-secret")))
+                        .andExpect(status().isUnauthorized());
+
+                verify(passwordChangeService, never()).changePassword(any(), any(), any());
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"", "      ", "short",
+                "a-password-that-is-longer-than-the-seventy-two-bytes-bcrypt-can-hash-0123456789"})
+        void changePassword_withInvalidNewPassword_returns400(String password) throws Exception {
+                var principal = new UsernamePasswordAuthenticationToken(UUID.randomUUID(), null, List.of());
+                principal.setDetails(UUID.randomUUID());
+
+                mockMvc.perform(post("/api/auth/change-password")
+                        .with(authentication(principal))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(changeBody(password)))
+                        .andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.fieldErrors.newPassword").exists());
+
+                verify(passwordChangeService, never()).changePassword(any(), any(), any());
+        }
+
+        // Accounts created with Google or GitHub have no current password to send
+        @Test
+        void changePassword_withoutCurrentPassword_reachesTheService() throws Exception {
+                var principal = new UsernamePasswordAuthenticationToken(UUID.randomUUID(), null, List.of());
+                principal.setDetails(UUID.randomUUID());
+
+                mockMvc.perform(post("/api/auth/change-password")
+                        .with(authentication(principal))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                        {"newPassword":"new-secret"}
+                        """))
+                        .andExpect(status().isNoContent());
+        }
+
+        private static String changeBody(String newPassword) {
+                return """
+                        {"currentPassword":"secret123","newPassword":"%s"}
+                        """.formatted(newPassword);
+        }
+
+        // Delete account
+
+        @ParameterizedTest
+        @ValueSource(strings = {"{\"password\":\"secret123\"}", "{}"})
+        void deleteAccount_usesTheUserAndSessionOfTheToken(String body) throws Exception {
+                UUID userId = UUID.randomUUID();
+                UUID sessionId = UUID.randomUUID();
+                var principal = new UsernamePasswordAuthenticationToken(userId, null, List.of());
+                principal.setDetails(sessionId);
+
+                mockMvc.perform(post("/api/auth/delete-account")
+                        .with(authentication(principal))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                        .andExpect(status().isNoContent());
+
+                verify(accountDeletionService).deleteAccount(userId, sessionId,
+                        new DeleteAccountRequestDto(body.equals("{}") ? null : "secret123"));
+        }
+
+        @Test
+        void deleteAccount_withoutAccessToken_returns401() throws Exception {
+                mockMvc.perform(post("/api/auth/delete-account")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                        .andExpect(status().isUnauthorized());
+
+                verify(accountDeletionService, never()).deleteAccount(any(), any(), any());
+        }
+
+        @Test
+        void deleteAccount_withATooLongPassword_returns400() throws Exception {
+                var principal = new UsernamePasswordAuthenticationToken(UUID.randomUUID(), null, List.of());
+                principal.setDetails(UUID.randomUUID());
+
+                mockMvc.perform(post("/api/auth/delete-account")
+                        .with(authentication(principal))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"password\":\"%s\"}".formatted("a".repeat(73))))
+                        .andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.fieldErrors.password").exists());
+
+                verify(accountDeletionService, never()).deleteAccount(any(), any(), any());
         }
 }

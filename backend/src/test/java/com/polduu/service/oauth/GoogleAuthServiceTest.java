@@ -3,6 +3,7 @@ package com.polduu.service.oauth;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -23,6 +24,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import com.google.api.client.googleapis.auth.oauth2.GoogleIdToken;
@@ -42,7 +44,9 @@ import com.polduu.repository.UserRepository;
 import com.polduu.security.JwtService;
 import com.polduu.service.UserService;
 import com.polduu.service.auth.AccountLinkingService;
+import com.polduu.service.auth.ReauthenticationService;
 import com.polduu.service.auth.RefreshTokenService;
+import com.polduu.service.email.AccountLinkedEvent;
 
 @ExtendWith(MockitoExtension.class)
 class GoogleAuthServiceTest {
@@ -52,6 +56,7 @@ class GoogleAuthServiceTest {
     @Mock PasswordEncoder passwordEncoder;
     @Mock JwtService jwtService;
     @Mock RefreshTokenService refreshTokenService;
+    @Mock ApplicationEventPublisher events;
     @Mock GoogleIdTokenVerifier googleIdTokenVerifier;
     @Spy
     private UserMapper userMapper = Mappers.getMapper(UserMapper.class);
@@ -73,8 +78,9 @@ class GoogleAuthServiceTest {
         GoogleAuthClient googleAuthClient = new GoogleAuthClient(googleIdTokenVerifier);
         userService = new UserService(userRepository, passwordEncoder, jwtService, refreshTokenService, userMapper,
                 googleAuthClient, userIdentityRepository, null, null);
-        accountLinkingService = new AccountLinkingService(userRepository, userIdentityRepository, passwordEncoder,
-                refreshTokenService, googleAuthClient, null, null);
+        accountLinkingService = new AccountLinkingService(userRepository, userIdentityRepository,
+                googleAuthClient, null, null,
+                new ReauthenticationService(passwordEncoder, refreshTokenService), events);
     }
 
     // Token verification
@@ -213,7 +219,7 @@ class GoogleAuthServiceTest {
     void linkGoogleAccount_addsIdentityAndKeepsPassword() throws Exception {
         User local = userWithPassword();
         givenToken(payload(EMAIL));
-        when(userRepository.findById(userId)).thenReturn(Optional.of(local));
+        givenSignedIn(local);
         givenNoGoogleAccount();
 
         accountLinkingService.linkGoogleAccount(userId, sessionId, linkRequest);
@@ -223,13 +229,14 @@ class GoogleAuthServiceTest {
         assertThat(identity.getProvider()).isEqualTo(AuthProvider.GOOGLE);
         assertThat(identity.getProviderId()).isEqualTo(SUBJECT);
         assertThat(local.getPasswordHash()).isEqualTo("hash");
+        verify(events).publishEvent(new AccountLinkedEvent("pol@test.com", AuthProvider.GOOGLE));
     }
 
     @Test
     void linkGoogleAccount_withDifferentEmail_linksWithoutChangingTheEmail() throws Exception {
         User local = userWithPassword();
         givenToken(payload("other@test.com"));
-        when(userRepository.findById(userId)).thenReturn(Optional.of(local));
+        givenSignedIn(local);
         givenNoGoogleAccount();
 
         accountLinkingService.linkGoogleAccount(userId, sessionId, linkRequest);
@@ -242,7 +249,7 @@ class GoogleAuthServiceTest {
     void linkGoogleAccount_withUnverifiedEmail_throwsInvalidCredentials() throws Exception {
         givenToken(payload(EMAIL).setEmailVerified(false));
         User local = userWithPassword();
-        when(userRepository.findById(userId)).thenReturn(Optional.of(local));
+        givenSignedIn(local);
 
         assertThatThrownBy(() -> accountLinkingService.linkGoogleAccount(userId, sessionId, linkRequest))
                 .isInstanceOf(ExternalAccountRejectedException.class);
@@ -256,7 +263,7 @@ class GoogleAuthServiceTest {
         other.setId(UUID.randomUUID());
         givenToken(payload(EMAIL));
         User local = userWithPassword();
-        when(userRepository.findById(userId)).thenReturn(Optional.of(local));
+        givenSignedIn(local);
         givenGoogleAccountOf(other);
 
         assertThatThrownBy(() -> accountLinkingService.linkGoogleAccount(userId, sessionId, linkRequest))
@@ -269,7 +276,7 @@ class GoogleAuthServiceTest {
     void linkGoogleAccount_whenUserAlreadyHasGoogle_throwsConflict() throws Exception {
         givenToken(payload(EMAIL));
         User local = userWithPassword();
-        when(userRepository.findById(userId)).thenReturn(Optional.of(local));
+        givenSignedIn(local);
         givenNoGoogleAccount();
         when(userIdentityRepository.existsByUserIdAndProvider(userId, AuthProvider.GOOGLE)).thenReturn(true);
 
@@ -306,6 +313,13 @@ class GoogleAuthServiceTest {
         identity.setProviderId(SUBJECT);
         when(userIdentityRepository.findByProviderAndProviderId(AuthProvider.GOOGLE, SUBJECT))
                 .thenReturn(Optional.of(identity));
+    }
+
+    // Lenient: rejected links stop before locking the user
+    private void givenSignedIn(User user) {
+        lenient().when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+        lenient().when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(user));
+        lenient().when(refreshTokenService.isSessionActive(sessionId)).thenReturn(true);
     }
 
     private UserIdentity savedIdentity() {

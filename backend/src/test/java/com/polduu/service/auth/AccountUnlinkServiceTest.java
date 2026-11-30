@@ -4,16 +4,18 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.Optional;
 import java.util.UUID;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import com.polduu.exception.ConflictException;
@@ -24,6 +26,7 @@ import com.polduu.model.User;
 import com.polduu.model.UserIdentity;
 import com.polduu.repository.UserIdentityRepository;
 import com.polduu.repository.UserRepository;
+import com.polduu.service.email.AccountUnlinkedEvent;
 
 @ExtendWith(MockitoExtension.class)
 class AccountUnlinkServiceTest {
@@ -32,12 +35,21 @@ class AccountUnlinkServiceTest {
     @Mock UserIdentityRepository userIdentityRepository;
     @Mock PasswordEncoder passwordEncoder;
     @Mock RefreshTokenService refreshTokenService;
+    @Mock ApplicationEventPublisher events;
 
-    @InjectMocks AccountLinkingService accountLinkingService;
+    private AccountLinkingService accountLinkingService;
 
     private final UUID userId = UUID.randomUUID();
     private final UUID sessionId = UUID.randomUUID();
     private final UserIdentity identity = new UserIdentity();
+
+    // With the real reauthentication, so these tests still cover who is allowed to unlink
+    @BeforeEach
+    void setUp() {
+        accountLinkingService = new AccountLinkingService(userRepository, userIdentityRepository, null, null, null,
+                new ReauthenticationService(passwordEncoder, refreshTokenService), events);
+        when(refreshTokenService.isSessionActive(sessionId)).thenReturn(true);
+    }
 
     @Test
     void unlink_withCorrectPassword_deletesTheIdentity() {
@@ -48,6 +60,7 @@ class AccountUnlinkServiceTest {
         accountLinkingService.unlinkAccount(userId, sessionId, AuthProvider.GITHUB, "secret");
 
         verify(userIdentityRepository).delete(identity);
+        verify(events).publishEvent(new AccountUnlinkedEvent("pol@test.com", AuthProvider.GITHUB));
     }
 
     @Test
@@ -59,6 +72,7 @@ class AccountUnlinkServiceTest {
 
         verify(refreshTokenService, never()).startedWithin(any(), any());
         verify(userIdentityRepository, never()).delete(any());
+        verifyNoInteractions(events);
     }
 
     @Test
@@ -69,6 +83,7 @@ class AccountUnlinkServiceTest {
                 .isInstanceOf(ReauthenticationRequiredException.class);
 
         verify(userIdentityRepository, never()).delete(any());
+        verifyNoInteractions(events);
     }
 
     @Test
@@ -82,6 +97,7 @@ class AccountUnlinkServiceTest {
                 .isInstanceOf(ConflictException.class);
 
         verify(userIdentityRepository, never()).delete(any());
+        verifyNoInteractions(events);
     }
 
     @Test
@@ -94,6 +110,7 @@ class AccountUnlinkServiceTest {
         accountLinkingService.unlinkAccount(userId, sessionId, AuthProvider.GITHUB, null);
 
         verify(userIdentityRepository).delete(identity);
+        verify(events).publishEvent(new AccountUnlinkedEvent("pol@test.com", AuthProvider.GITHUB));
     }
 
     @Test
@@ -106,12 +123,12 @@ class AccountUnlinkServiceTest {
     }
 
     private void givenUser(String passwordHash) {
-        User user = User.builder().id(userId).passwordHash(passwordHash).build();
+        User user = User.builder().id(userId).email("pol@test.com").passwordHash(passwordHash).build();
         when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(user));
     }
 
     private void givenRecentLogin() {
-        when(refreshTokenService.startedWithin(sessionId, AccountLinkingService.RECENT_LOGIN_WINDOW)).thenReturn(true);
+        when(refreshTokenService.startedWithin(sessionId, ReauthenticationService.RECENT_LOGIN_WINDOW)).thenReturn(true);
     }
 
     private void givenLinkedIdentity() {
