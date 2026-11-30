@@ -40,7 +40,7 @@ public class RateLimitInterceptor implements HandlerInterceptor {
         }
         // The matched route, not the raw URL: an encoded path must not get its own counter
         String route = (String) request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
-        if (route.endsWith("/link") || route.endsWith("/unlink") || route.endsWith("/change-password")) {
+        if (route.endsWith("/link") || route.endsWith("/unlink") || route.endsWith("/change-password") || route.endsWith("/delete-account")) {
             // Private routes: one budget across account changes, whatever IP they come from
             Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
             rateLimiter.check("user:" + authentication.getPrincipal(), accountPerUser);

@@ -51,6 +51,8 @@ import com.polduu.service.UserService;
 import com.polduu.service.auth.AccountLinkingService;
 import com.polduu.service.auth.EmailVerificationService;
 import com.polduu.service.auth.PasswordResetService;
+import com.polduu.service.auth.AccountDeletionService;
+import com.polduu.dto.auth.DeleteAccountRequestDto;
 import com.polduu.service.auth.PasswordChangeService;
 import com.polduu.dto.auth.ChangePasswordRequestDto;
 import com.polduu.dto.auth.ForgotPasswordRequestDto;
@@ -68,6 +70,7 @@ class AuthControllerTest {
         @MockitoBean UserService userService;
         @MockitoBean EmailVerificationService emailVerificationService;
         @MockitoBean PasswordResetService passwordResetService;
+        @MockitoBean AccountDeletionService accountDeletionService;
         @MockitoBean PasswordChangeService passwordChangeService;
         @MockitoBean AccountLinkingService accountLinkingService;
         @MockitoBean JwtService jwtService; // lo necesita JwtAuthenticationFilter
@@ -745,5 +748,50 @@ class AuthControllerTest {
                 return """
                         {"currentPassword":"secret123","newPassword":"%s"}
                         """.formatted(newPassword);
+        }
+
+        // Delete account
+
+        @ParameterizedTest
+        @ValueSource(strings = {"{\"password\":\"secret123\"}", "{}"})
+        void deleteAccount_usesTheUserAndSessionOfTheToken(String body) throws Exception {
+                UUID userId = UUID.randomUUID();
+                UUID sessionId = UUID.randomUUID();
+                var principal = new UsernamePasswordAuthenticationToken(userId, null, List.of());
+                principal.setDetails(sessionId);
+
+                mockMvc.perform(post("/api/auth/delete-account")
+                        .with(authentication(principal))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                        .andExpect(status().isNoContent());
+
+                verify(accountDeletionService).deleteAccount(userId, sessionId,
+                        new DeleteAccountRequestDto(body.equals("{}") ? null : "secret123"));
+        }
+
+        @Test
+        void deleteAccount_withoutAccessToken_returns401() throws Exception {
+                mockMvc.perform(post("/api/auth/delete-account")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                        .andExpect(status().isUnauthorized());
+
+                verify(accountDeletionService, never()).deleteAccount(any(), any(), any());
+        }
+
+        @Test
+        void deleteAccount_withATooLongPassword_returns400() throws Exception {
+                var principal = new UsernamePasswordAuthenticationToken(UUID.randomUUID(), null, List.of());
+                principal.setDetails(UUID.randomUUID());
+
+                mockMvc.perform(post("/api/auth/delete-account")
+                        .with(authentication(principal))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"password\":\"%s\"}".formatted("a".repeat(73))))
+                        .andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.fieldErrors.password").exists());
+
+                verify(accountDeletionService, never()).deleteAccount(any(), any(), any());
         }
 }

@@ -10,4 +10,5 @@ public interface EmailSender {
     void sendPasswordChanged(String email);
     void sendAccountLinked(String email, AuthProvider provider);
     void sendAccountUnlinked(String email, AuthProvider provider);
+    void sendAccountDeleted(String email);
 }

@@ -84,6 +84,16 @@ public class SmtpEmailSender implements EmailSender {
         javaMailSender.send(message);
     }
 
+    @Override
+    public void sendAccountDeleted(String email) {
+        SimpleMailMessage message = new SimpleMailMessage();
+        message.setFrom(mailFrom);
+        message.setTo(email);
+        message.setSubject("Your account has been deleted");
+        message.setText("Your account and its data have been permanently deleted. If you did not perform this action, someone had access to your account.");
+        javaMailSender.send(message);
+    }
+
     
 
 }

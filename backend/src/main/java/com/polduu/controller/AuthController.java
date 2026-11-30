@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.polduu.dto.auth.AuthResponseDto;
 import com.polduu.dto.auth.ChangePasswordRequestDto;
+import com.polduu.dto.auth.DeleteAccountRequestDto;
 import com.polduu.dto.auth.ForgotPasswordRequestDto;
 import com.polduu.dto.auth.GitHubAuthRequestDto;
 import com.polduu.dto.auth.GoogleAuthRequestDto;
@@ -29,6 +30,7 @@ import com.polduu.dto.auth.VerifyEmailRequestDto;
 import com.polduu.model.AuthProvider;
 import com.polduu.security.RateLimiter;
 import com.polduu.service.UserService;
+import com.polduu.service.auth.AccountDeletionService;
 import com.polduu.service.auth.AccountLinkingService;
 import com.polduu.service.auth.EmailVerificationService;
 import com.polduu.service.auth.PasswordChangeService;
@@ -52,16 +54,18 @@ public class AuthController {
     private final EmailVerificationService emailVerificationService;
     private final PasswordResetService passwordResetService;
     private final PasswordChangeService passwordChangeService;
+    private final AccountDeletionService accountDeletionService;
 
-    public AuthController(UserService userService, AccountLinkingService accountLinkingService,
-            RateLimiter rateLimiter, EmailVerificationService emailVerificationService, 
-            PasswordResetService passwordResetService, PasswordChangeService passwordChangeService) {
+    public AuthController(UserService userService, AccountLinkingService accountLinkingService,RateLimiter rateLimiter, 
+                            EmailVerificationService emailVerificationService, PasswordResetService passwordResetService, 
+                            PasswordChangeService passwordChangeService, AccountDeletionService accountDeletionService) {
         this.rateLimiter = rateLimiter;
         this.userService = userService;
         this.accountLinkingService = accountLinkingService;
         this.emailVerificationService = emailVerificationService;
         this.passwordResetService = passwordResetService;
         this.passwordChangeService = passwordChangeService;
+        this.accountDeletionService = accountDeletionService;
     }
 
     @PostMapping ("/register")
@@ -181,6 +185,15 @@ public class AuthController {
             @Valid @RequestBody ChangePasswordRequestDto request) {
         log.info("Change password endpoint hit");
         passwordChangeService.changePassword(userId, sessionId, request);
+    }
+
+    @PostMapping ("/delete-account")
+    @ResponseStatus (code = HttpStatus.NO_CONTENT)
+    public void deleteAccount(@AuthenticationPrincipal UUID userId,
+            @CurrentSecurityContext(expression = "authentication.details") UUID sessionId,
+            @Valid @RequestBody DeleteAccountRequestDto request) {
+        log.info("Delete account endpoint hit");
+        accountDeletionService.deleteAccount(userId, sessionId, request);
     }
 
 }

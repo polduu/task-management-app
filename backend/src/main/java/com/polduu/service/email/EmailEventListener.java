@@ -48,4 +48,10 @@ public class EmailEventListener {
     public void onAccountUnlinkedEvent(AccountUnlinkedEvent event) {
         emailSender.sendAccountUnlinked(event.email(), event.provider());
     }
+
+    @Async
+    @TransactionalEventListener
+    public void onAccountDeletedEvent(AccountDeletedEvent event) {
+        emailSender.sendAccountDeleted(event.email());
+    }
 }
