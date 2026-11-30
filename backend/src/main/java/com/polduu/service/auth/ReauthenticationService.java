@@ -23,12 +23,19 @@ public class ReauthenticationService {
     }
 
     public void require(User user, String password, UUID sessionId) {
+        requireActiveSession(sessionId);
         if (user.getPasswordHash() != null) {
             if (password == null || !passwordEncoder.matches(password, user.getPasswordHash())) {
                 throw new ReauthenticationRequiredException("Password confirmation required");
             }
         } else if (!refreshTokenService.startedWithin(sessionId, RECENT_LOGIN_WINDOW)) {
             throw new ReauthenticationRequiredException("Recent login required");
+        }
+    }
+
+    public void requireActiveSession(UUID sessionId) {
+        if (!refreshTokenService.isSessionActive(sessionId)) {
+            throw new ReauthenticationRequiredException("Session is no longer active");
         }
     }
 }

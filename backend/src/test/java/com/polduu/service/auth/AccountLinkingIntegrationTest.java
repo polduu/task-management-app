@@ -99,6 +99,25 @@ class AccountLinkingIntegrationTest {
                 .isInstanceOf(ReauthenticationRequiredException.class);
     }
 
+    // Signing everything out must also stop a link that is waiting for GitHub
+    @Test
+    void link_whoseSessionIsClosedWhileWaitingForGitHub_isRejected() {
+        AuthResponseDto registered = userService.createUser(
+                new UserRegisterRequestDto("pol", "pol@test.com", "secret123", "Pol"));
+        UUID userId = registered.user().id();
+        UUID sessionId = sessionOf(registered);
+        when(gitHubClient.fetchProfile("token")).thenAnswer(invocation -> {
+            userService.logoutAllSessions(userId);
+            return new GitHubClient.Profile("99", "Pol");
+        });
+
+        assertThatThrownBy(() -> accountLinkingService.linkGitHubAccount(userId, sessionId,
+                new LinkGitHubRequestDto("code", "secret123")))
+                .isInstanceOf(ReauthenticationRequiredException.class);
+
+        assertThat(identities()).isZero();
+    }
+
     private UUID sessionOf(AuthResponseDto response) {
         return jwtService.parseAccessToken(response.accessToken()).sessionId();
     }

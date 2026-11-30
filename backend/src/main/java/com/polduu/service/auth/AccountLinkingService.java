@@ -75,7 +75,7 @@ public class AccountLinkingService {
             log.warn("Google link rejected for user {}: email not verified", userId);
             throw new ExternalAccountRejectedException();
         }
-        addIdentity(userId, AuthProvider.GOOGLE, payload.getSubject());
+        addIdentity(userId, sessionId, AuthProvider.GOOGLE, payload.getSubject());
     }
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -84,7 +84,7 @@ public class AccountLinkingService {
 
         String providerId = verifyExternalAccount(
                 () -> gitHubClient.fetchProfile(gitHubClient.exchangeCode(request.code())).id());
-        transactions.executeWithoutResult(status -> addIdentity(userId, AuthProvider.GITHUB, providerId));
+        transactions.executeWithoutResult(status -> addIdentity(userId, sessionId, AuthProvider.GITHUB, providerId));
     }
 
     // The clients report a rejected token as invalid credentials, which would read as an expired session here
@@ -112,8 +112,10 @@ public class AccountLinkingService {
         log.info("{} account unlinked from user {}", provider, userId);
     }
 
-    private void addIdentity(UUID userId, AuthProvider provider, String providerId) {
-        User user = findUser(userId);
+    private void addIdentity(UUID userId, UUID sessionId, AuthProvider provider, String providerId) {
+        User user = userRepository.findByIdForUpdate(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        reauthenticationService.requireActiveSession(sessionId);
         boolean linkedElsewhere = userIdentityRepository.findByProviderAndProviderId(provider, providerId)
                 .filter(other -> !other.getUser().getId().equals(userId))
                 .isPresent();

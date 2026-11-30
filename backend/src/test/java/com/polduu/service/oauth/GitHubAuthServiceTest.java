@@ -3,6 +3,7 @@ package com.polduu.service.oauth;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -203,7 +204,7 @@ class GitHubAuthServiceTest {
         User local = userWithPassword();
         givenAccessToken();
         givenProfile();
-        when(userRepository.findById(userId)).thenReturn(Optional.of(local));
+        givenSignedIn(local);
         givenNoGitHubAccount();
 
         accountLinkingService.linkGitHubAccount(userId, sessionId, linkRequest);
@@ -221,7 +222,7 @@ class GitHubAuthServiceTest {
         givenAccessToken();
         givenProfile();
         User local = userWithPassword();
-        when(userRepository.findById(userId)).thenReturn(Optional.of(local));
+        givenSignedIn(local);
         givenGitHubAccountOf(user(UUID.randomUUID()));
 
         assertThatThrownBy(() -> accountLinkingService.linkGitHubAccount(userId, sessionId, linkRequest))
@@ -235,7 +236,7 @@ class GitHubAuthServiceTest {
         givenAccessToken();
         givenProfile();
         User local = userWithPassword();
-        when(userRepository.findById(userId)).thenReturn(Optional.of(local));
+        givenSignedIn(local);
         givenNoGitHubAccount();
         when(userIdentityRepository.existsByUserIdAndProvider(userId, AuthProvider.GITHUB)).thenReturn(true);
 
@@ -249,7 +250,7 @@ class GitHubAuthServiceTest {
     void linkGitHubAccount_withWrongPassword_neverCallsGitHub() {
         User local = user(userId);
         local.setPasswordHash("hash");
-        when(userRepository.findById(userId)).thenReturn(Optional.of(local));
+        givenSignedIn(local);
 
         assertThatThrownBy(() -> accountLinkingService.linkGitHubAccount(userId, sessionId, linkRequest))
                 .isInstanceOf(ReauthenticationRequiredException.class);
@@ -261,7 +262,7 @@ class GitHubAuthServiceTest {
     @Test
     void linkGitHubAccount_withRejectedCode_isNotReportedAsAnExpiredSession() {
         User local = userWithPassword();
-        when(userRepository.findById(userId)).thenReturn(Optional.of(local));
+        givenSignedIn(local);
         expect(HttpMethod.POST, TOKEN_URL).andRespond(withSuccess(
                 "{\"error\":\"bad_verification_code\"}", MediaType.APPLICATION_JSON));
 
@@ -344,6 +345,13 @@ class GitHubAuthServiceTest {
         when(refreshTokenService.startSession(any(User.class)))
                 .thenReturn(new RefreshTokenService.Session(sessionId, "refresh"));
         when(jwtService.generateToken(userId, sessionId)).thenReturn("access");
+    }
+
+    // Lenient: rejected links stop before locking the user
+    private void givenSignedIn(User user) {
+        lenient().when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+        lenient().when(userRepository.findByIdForUpdate(userId)).thenReturn(Optional.of(user));
+        lenient().when(refreshTokenService.isSessionActive(sessionId)).thenReturn(true);
     }
 
     private UserIdentity savedIdentity() {

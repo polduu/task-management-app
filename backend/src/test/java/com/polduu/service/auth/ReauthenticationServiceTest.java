@@ -2,11 +2,16 @@ package com.polduu.service.auth;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.UUID;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -29,6 +34,22 @@ class ReauthenticationServiceTest {
     private final User withPassword = User.builder().passwordHash("hash").build();
     private final User withoutPassword = User.builder().build();
 
+    // Lenient: one test replaces it with a closed session
+    @BeforeEach
+    void setUp() {
+        lenient().when(refreshTokenService.isSessionActive(sessionId)).thenReturn(true);
+    }
+
+    // Closed between authenticating the request and this check
+    @Test
+    void require_withAClosedSession_isRejectedEvenWithTheCorrectPassword() {
+        when(refreshTokenService.isSessionActive(sessionId)).thenReturn(false);
+
+        assertRejected(withPassword, "secret", "Session is no longer active");
+
+        verifyNoInteractions(passwordEncoder);
+    }
+
     @Test
     void require_withTheCorrectPassword_passes() {
         when(passwordEncoder.matches("secret", "hash")).thenReturn(true);
@@ -42,14 +63,14 @@ class ReauthenticationServiceTest {
     void require_withAWrongPassword_isRejected() {
         assertRejected(withPassword, "wrong", "Password confirmation required");
 
-        verifyNoInteractions(refreshTokenService);
+        verify(refreshTokenService, never()).startedWithin(any(), any());
     }
 
     @Test
     void require_withoutThePassword_isRejected() {
         assertRejected(withPassword, null, "Password confirmation required");
 
-        verifyNoInteractions(passwordEncoder, refreshTokenService);
+        verifyNoInteractions(passwordEncoder);
     }
 
     @Test

@@ -48,6 +48,7 @@ class AccountUnlinkServiceTest {
     void setUp() {
         accountLinkingService = new AccountLinkingService(userRepository, userIdentityRepository, null, null, null,
                 new ReauthenticationService(passwordEncoder, refreshTokenService), events);
+        when(refreshTokenService.isSessionActive(sessionId)).thenReturn(true);
     }
 
     @Test
