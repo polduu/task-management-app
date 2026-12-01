@@ -34,7 +34,7 @@ import com.polduu.service.oauth.GitHubClient;
  * GitHub login, linking and unlinking with real transactions. Not @Transactional on purpose:
  * it would hide lazy loading outside the short transactions used around GitHub calls.
  */
-@SpringBootTest(properties = TestcontainersConfiguration.PROPERTIES)
+@SpringBootTest
 @Import(TestcontainersConfiguration.class)
 class AccountLinkingIntegrationTest {
 

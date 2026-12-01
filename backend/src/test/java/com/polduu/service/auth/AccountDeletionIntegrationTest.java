@@ -28,7 +28,7 @@ import com.polduu.service.UserService;
 import com.polduu.service.email.EmailSender;
 
 /** Account deletion against a real Postgres, so the foreign keys are enforced. */
-@SpringBootTest(properties = TestcontainersConfiguration.PROPERTIES)
+@SpringBootTest
 @Import(TestcontainersConfiguration.class)
 class AccountDeletionIntegrationTest {
 

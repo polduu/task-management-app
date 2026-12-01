@@ -40,7 +40,7 @@ import com.polduu.service.email.EmailSender;
  * Revoking sessions while another request is creating one, against a real Postgres. Each test keeps
  * the first operation uncommitted until the second one is waiting for it, so the overlap is certain.
  */
-@SpringBootTest(properties = TestcontainersConfiguration.PROPERTIES)
+@SpringBootTest
 @Import(TestcontainersConfiguration.class)
 class SessionRevocationIntegrationTest {
 

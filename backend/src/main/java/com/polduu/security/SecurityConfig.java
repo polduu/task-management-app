@@ -65,6 +65,8 @@ public class SecurityConfig {
                 "/api/auth/github",
                 "/api/auth/forgot-password",
                 "/api/auth/reset-password").permitAll()
+            // Claves públicas para que otros servicios verifiquen los tokens
+            .requestMatchers(HttpMethod.GET, "/.well-known/jwks.json").permitAll()
             // Swagger (solo en desarrollo, ver nota abajo)
             .requestMatchers(
                 "/v3/api-docs/**",

@@ -16,7 +16,7 @@ import com.polduu.model.User;
 import com.polduu.model.UserIdentity;
 
 /** Identity mapping and constraints against the real Flyway schema. Rolled back after each test. */
-@SpringBootTest(properties = TestcontainersConfiguration.PROPERTIES)
+@SpringBootTest
 @Import(TestcontainersConfiguration.class)
 @Transactional
 class UserIdentityIntegrationTest {

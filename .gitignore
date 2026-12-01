@@ -12,5 +12,11 @@ build/
 .idea/
 *.iml
 
+# Claves de firma
+# The empty folder is versioned so Docker does not create it owned by root
+secrets/*
+!secrets/.gitkeep
+*.pem
+
 # Variables d'entorn locals
 .env

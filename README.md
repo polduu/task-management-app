@@ -35,13 +35,54 @@ project-management-app/
 
 ## Running locally
 
-Copy `.env.example` to `.env`, replace the `change-me` values and start everything:
+Copy `.env.example` to `.env` and replace the `change-me` values. Then create the key that signs
+the access tokens (only once) and start everything:
 
 ```bash
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out secrets/jwt-private.pem
+chmod 600 secrets/jwt-private.pem
 docker compose up --build
 ```
 
-The API listens on `http://localhost:8080` (Swagger UI at `/swagger-ui.html`).
+The API listens on `http://localhost:8080` (Swagger UI at `/swagger-ui.html`). If it does not
+answer, check `docker compose logs backend`: without the signing key the backend keeps restarting
+with `Cannot read the key file`.
+
+## Access tokens
+
+Access tokens are JWTs signed with RS256. Other services verify them with the public keys at
+`GET /.well-known/jwks.json`, choosing the key by the `kid` header, and must also check `iss`, `aud`
+and `exp`. They cannot tell that a session was closed, so a token stays valid for them until it
+expires (15 minutes by default).
+
+The key set can be cached for 5 minutes. A service that receives a `kid` it does not know must fetch
+the set again before rejecting the token, with a limit on how often, or it will reject new tokens
+right after a rotation.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `JWT_PRIVATE_KEY_PATH` | none (set by Docker Compose) | RSA private key, PKCS#8 PEM, 2048 bits or more |
+| `JWT_ISSUER` | `http://localhost:8080` | `iss` claim |
+| `JWT_AUDIENCE` | `backend-api` | `aud` claim |
+| `JWT_PREVIOUS_PUBLIC_KEY_PATH` | empty | Previous public key, still accepted while rotating |
+
+Set your own issuer and audience in each deployment, and never share a key between them.
+
+To rotate the key with Docker Compose:
+
+```bash
+openssl pkey -in secrets/jwt-private.pem -pubout -out secrets/jwt-previous-public.pem
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out secrets/jwt-private.pem
+```
+
+Set `JWT_PREVIOUS_PUBLIC_KEY_PATH=/run/keys/jwt-previous-public.pem` in `.env` and recreate the
+backend with `docker compose up -d --force-recreate backend`. Once the old tokens have expired,
+empty the variable and run the same command again. `docker compose restart` does not read `.env`
+changes.
+
+**If the private key leaks, do not keep the old public key**, or tokens forged with it would still be
+accepted. Generate a new key, leave `JWT_PREVIOUS_PUBLIC_KEY_PATH` empty, recreate the backend and
+make the services that verify tokens drop their cached key set.
 
 ## Email verification
 
@@ -102,6 +143,8 @@ per user.
 Each change sends a notice to the account's email. Deleting an account cannot be undone.
 
 ## Backend development
+
+Outside Docker, `./mvnw spring-boot:run` needs `JWT_PRIVATE_KEY_PATH=../secrets/jwt-private.pem`.
 
 Run backend tests from the `backend` directory:
 

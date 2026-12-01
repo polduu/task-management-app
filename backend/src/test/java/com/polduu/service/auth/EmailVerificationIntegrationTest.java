@@ -35,7 +35,7 @@ import com.polduu.service.email.EmailSender;
  * on purpose: the email is only sent once the registration commits. Every test uses its own email
  * because registrations are rate limited per email.
  */
-@SpringBootTest(properties = TestcontainersConfiguration.PROPERTIES)
+@SpringBootTest
 @Import(TestcontainersConfiguration.class)
 class EmailVerificationIntegrationTest {
 

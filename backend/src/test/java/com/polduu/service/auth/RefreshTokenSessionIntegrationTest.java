@@ -35,7 +35,7 @@ import com.polduu.service.UserService;
  * Refresh token sessions against a real Postgres: real transactions, row locks and commits.
  * Not @Transactional on purpose, so each service call commits like in production.
  */
-@SpringBootTest(properties = TestcontainersConfiguration.PROPERTIES)
+@SpringBootTest
 @Import(TestcontainersConfiguration.class)
 class RefreshTokenSessionIntegrationTest {
 
