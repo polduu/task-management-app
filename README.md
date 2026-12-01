@@ -44,7 +44,9 @@ chmod 600 secrets/jwt-private.pem
 docker compose up --build
 ```
 
-The API listens on `http://localhost:8080` (Swagger UI at `/swagger-ui.html`).
+The API listens on `http://localhost:8080` (Swagger UI at `/swagger-ui.html`). If it does not
+answer, check `docker compose logs backend`: without the signing key the backend keeps restarting
+with `Cannot read the key file`.
 
 ## Access tokens
 
@@ -77,6 +79,10 @@ Set `JWT_PREVIOUS_PUBLIC_KEY_PATH=/run/keys/jwt-previous-public.pem` in `.env` a
 backend with `docker compose up -d --force-recreate backend`. Once the old tokens have expired,
 empty the variable and run the same command again. `docker compose restart` does not read `.env`
 changes.
+
+**If the private key leaks, do not keep the old public key**, or tokens forged with it would still be
+accepted. Generate a new key, leave `JWT_PREVIOUS_PUBLIC_KEY_PATH` empty, recreate the backend and
+make the services that verify tokens drop their cached key set.
 
 ## Email verification
 
