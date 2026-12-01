@@ -35,7 +35,7 @@ import com.polduu.service.UserService;
 import com.polduu.service.email.EmailSender;
 
 /** Password change against a real Postgres, with only the mail server faked. */
-@SpringBootTest(properties = TestcontainersConfiguration.PROPERTIES)
+@SpringBootTest
 @Import(TestcontainersConfiguration.class)
 class PasswordChangeIntegrationTest {
 

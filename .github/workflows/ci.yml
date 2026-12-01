@@ -21,8 +21,6 @@ jobs:
     defaults:
       run:
         working-directory: backend
-    env:
-      JWT_SECRET: ci-only-secret-key-for-tests-at-least-32-chars-long #Fake value for CI
     steps:
       - uses: actions/checkout@v7
 

@@ -51,7 +51,7 @@ import com.polduu.service.email.EmailSender;
  * purpose: the emails are only sent once the transaction commits. Every test uses its own email
  * because requests are rate limited per email.
  */
-@SpringBootTest(properties = TestcontainersConfiguration.PROPERTIES)
+@SpringBootTest
 @Import(TestcontainersConfiguration.class)
 class PasswordResetIntegrationTest {
 
