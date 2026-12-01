@@ -2,6 +2,7 @@ package com.polduu.security;
 
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jws;
+import io.jsonwebtoken.JwsHeader;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.JwtParser;
 import io.jsonwebtoken.Jwts;
@@ -60,6 +61,7 @@ public class JwtService {
         this.clock = clock;
         this.parser = Jwts.parser()
                 .keyLocator(header -> {
+                    if (! (header instanceof JwsHeader)) return null;
                     RsaPublicJwk jwk = verificationKeys.get(String.valueOf(header.get("kid")));
                     return jwk == null ? null : jwk.toKey();
                 })
