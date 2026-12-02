@@ -64,10 +64,9 @@ public class AuthController {
     private final RefreshTokenCookie refreshTokenCookie;
 
     private static final String CLIENT_TYPE_HEADER = "X-Client-Type";
+    private static final int MAX_REFRESH_TOKEN_LENGTH = 256;
 
-    
-
-    public AuthController(UserService userService, AccountLinkingService accountLinkingService,RateLimiter rateLimiter, 
+    public AuthController(UserService userService, AccountLinkingService accountLinkingService, RateLimiter rateLimiter, 
                             EmailVerificationService emailVerificationService, PasswordResetService passwordResetService, 
                             PasswordChangeService passwordChangeService, AccountDeletionService accountDeletionService, 
                             RefreshTokenCookie refreshTokenCookie) {
@@ -90,14 +89,16 @@ public class AuthController {
 
     @PostMapping ("/verify-email")
     @ResponseStatus (code = HttpStatus.CREATED)
-    public AuthResponseDto verifyEmail(@Valid @RequestBody VerifyEmailRequestDto request, @RequestHeader(name = CLIENT_TYPE_HEADER, required = false) String clientType,
+    public AuthResponseDto verifyEmail(@Valid @RequestBody VerifyEmailRequestDto request,
+            @RequestHeader(name = CLIENT_TYPE_HEADER, required = false) String clientType,
             HttpServletResponse response) {
         log.info("Verify email endpoint hit");
         return deliver(emailVerificationService.verify(request), clientType, response);
     }
 
     @PostMapping ("/google")
-    public AuthResponseDto googleLogin(@Valid @RequestBody GoogleAuthRequestDto googleAuthRequest,@RequestHeader(name = CLIENT_TYPE_HEADER, required = false) String clientType,
+    public AuthResponseDto googleLogin(@Valid @RequestBody GoogleAuthRequestDto googleAuthRequest,
+            @RequestHeader(name = CLIENT_TYPE_HEADER, required = false) String clientType,
             HttpServletResponse response) {
         log.info("Google login endpoint hit");
         return deliver(userService.googleLogin(googleAuthRequest), clientType, response);
@@ -127,7 +128,8 @@ public class AuthController {
     }
 
     @PostMapping ("/github")
-    public AuthResponseDto githubLogin(@Valid @RequestBody GitHubAuthRequestDto githubAuthRequest,@RequestHeader(name = CLIENT_TYPE_HEADER, required = false) String clientType,
+    public AuthResponseDto githubLogin(@Valid @RequestBody GitHubAuthRequestDto githubAuthRequest,
+            @RequestHeader(name = CLIENT_TYPE_HEADER, required = false) String clientType,
             HttpServletResponse response) {
         log.info("GitHub login endpoint hit");
         return deliver(userService.githubLogin(githubAuthRequest), clientType, response);
@@ -153,38 +155,41 @@ public class AuthController {
 
     @PostMapping ("/login")
     public AuthResponseDto loginUser(@Valid @RequestBody UserLoginRequestDto userLoginRequestDto,
-            HttpServletRequest request,@RequestHeader(name = CLIENT_TYPE_HEADER, required = false) String clientType,
+            HttpServletRequest request,
+            @RequestHeader(name = CLIENT_TYPE_HEADER, required = false) String clientType,
             HttpServletResponse response) {
         log.info("Login endpoint hit");
         rateLimiter.checkLogin(request.getRemoteAddr(), userLoginRequestDto.email());
         return deliver(userService.logInUser(userLoginRequestDto), clientType, response);
     }
 
+    // A refresh token that arrives in the cookie always comes back in the cookie, whatever the request claims
     @PostMapping ("/refresh")
-    public AuthResponseDto refreshToken(@Valid @RequestBody(required = false) RefreshTokenRequestDto refreshTokenRequest,
-            HttpServletResponse response,
-            @CookieValue(name = RefreshTokenCookie.NAME, required = false) String cookieToken) {
+    public AuthResponseDto refreshToken(@RequestBody(required = false) RefreshTokenRequestDto refreshTokenRequest,
+            @CookieValue(name = RefreshTokenCookie.NAME, required = false) String cookieToken,
+            HttpServletResponse response) {
         log.info("Refreshing token");
-        boolean fromBody = refreshTokenRequest != null && refreshTokenRequest.refreshToken() != null;
-        String token = fromBody ? refreshTokenRequest.refreshToken() : cookieToken;
-        if (token == null || token.isBlank()) {
+        boolean fromCookie = isUsable(cookieToken);
+        String token = fromCookie ? cookieToken : bodyToken(refreshTokenRequest);
+        if (!isUsable(token)) {
             throw new InvalidRefreshTokenException("Invalid refresh token");
         }
         AuthResponseDto authResponse = userService.refreshToken(new RefreshTokenRequestDto(token));
-        return fromBody ? authResponse : withCookie(authResponse, response);
+        return fromCookie ? withCookie(authResponse, response) : authResponse;
     }
 
     @PostMapping ("/logout")
     @ResponseStatus (code = HttpStatus.NO_CONTENT)
-    public void logoutUser(@Valid @RequestBody(required = false) RefreshTokenRequestDto refreshTokenRequest,
-        @CookieValue (name = RefreshTokenCookie.NAME, required = false) String cookieToken, HttpServletResponse response
-    ) {
+    public void logoutUser(@RequestBody(required = false) RefreshTokenRequestDto refreshTokenRequest,
+            @CookieValue(name = RefreshTokenCookie.NAME, required = false) String cookieToken,
+            HttpServletResponse response) {
         log.info("Logout endpoint hit");
-        String token = (refreshTokenRequest != null && refreshTokenRequest.refreshToken() != null) ? refreshTokenRequest.refreshToken() : cookieToken;
-        if (token != null && !token.isBlank()) {
-            userService.logoutUser(new RefreshTokenRequestDto(token)); // Clear cookie even if no token provided
-        }
+        // Clear first so a failure while closing the session does not leave the cookie behind
         response.addHeader(HttpHeaders.SET_COOKIE, refreshTokenCookie.clearCookie());
+        String token = isUsable(cookieToken) ? cookieToken : bodyToken(refreshTokenRequest);
+        if (isUsable(token)) {
+            userService.logoutUser(new RefreshTokenRequestDto(token));
+        }
     }
 
     // Requires an access token: it is not in the public routes of SecurityConfig
@@ -223,10 +228,10 @@ public class AuthController {
     @ResponseStatus (code = HttpStatus.NO_CONTENT)
     public void deleteAccount(@AuthenticationPrincipal UUID userId,
             @CurrentSecurityContext(expression = "authentication.details") UUID sessionId,
-            @Valid @RequestBody DeleteAccountRequestDto request, HttpServletResponse httpResponse) {
+            @Valid @RequestBody DeleteAccountRequestDto request, HttpServletResponse response) {
         log.info("Delete account endpoint hit");
         accountDeletionService.deleteAccount(userId, sessionId, request);
-        httpResponse.addHeader(HttpHeaders.SET_COOKIE, refreshTokenCookie.clearCookie());
+        response.addHeader(HttpHeaders.SET_COOKIE, refreshTokenCookie.clearCookie());
     }
 
     /* HELPER METHODS */
@@ -234,6 +239,14 @@ public class AuthController {
     private AuthResponseDto withCookie(AuthResponseDto auth, HttpServletResponse response) {
         response.addHeader(HttpHeaders.SET_COOKIE, refreshTokenCookie.create(auth.refreshToken()));
         return new AuthResponseDto(auth.accessToken(), null, auth.expiresIn(), auth.user());
+    }
+
+    private static String bodyToken(RefreshTokenRequestDto body) {
+        return body == null ? null : body.refreshToken();
+    }
+
+    private static boolean isUsable(String token) {
+        return token != null && !token.isBlank() && token.length() <= MAX_REFRESH_TOKEN_LENGTH;
     }
 
     private AuthResponseDto deliver(AuthResponseDto auth, String clientType, HttpServletResponse response) {

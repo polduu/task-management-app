@@ -15,7 +15,7 @@ public class RefreshTokenCookie {
     private final boolean secure;
 
     public RefreshTokenCookie(@Value("${app.refresh-cookie.secure}") boolean secure,
-            @Value("${jwt.refresh-expiration:7d}") Duration maxAge) {
+            @Value("${jwt.refresh-expiration}") Duration maxAge) {
         this.secure = secure;
         this.maxAge = maxAge;
     }
