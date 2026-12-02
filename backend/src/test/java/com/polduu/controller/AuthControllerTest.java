@@ -15,13 +15,16 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.List;
 import java.util.UUID;
 import io.jsonwebtoken.JwtException;
+import jakarta.servlet.http.Cookie;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -30,6 +33,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.test.web.servlet.MockMvc;
@@ -46,6 +50,7 @@ import com.polduu.exception.InvalidCredentialsException;
 import com.polduu.exception.InvalidRefreshTokenException;
 import com.polduu.security.JwtService;
 import com.polduu.security.RateLimiter;
+import com.polduu.security.RefreshTokenCookie;
 import com.polduu.security.SecurityConfig;
 import com.polduu.service.UserService;
 import com.polduu.service.auth.AccountLinkingService;
@@ -62,7 +67,8 @@ import com.polduu.dto.auth.VerifyEmailRequestDto;
 import com.polduu.exception.InvalidVerificationTokenException;
 
 @WebMvcTest(AuthController.class)
-@Import({SecurityConfig.class, GlobalExceptionHandler.class, AppConfig.class, RateLimiter.class})
+@Import({SecurityConfig.class, GlobalExceptionHandler.class, AppConfig.class, RateLimiter.class,
+        RefreshTokenCookie.class})
 class AuthControllerTest {
 
         @Autowired MockMvc mockMvc;
@@ -85,22 +91,59 @@ class AuthControllerTest {
                 {"token":"mail-token","password":"secret123"}
                 """;
 
+        private static final String LOGIN_BODY = """
+                {"email":"pol@test.com","password":"secret123"}
+                """;
+
+        private AuthResponseDto authResponse() {
+                return new AuthResponseDto(ACCESS_TOKEN, REFRESH_TOKEN, 900L,
+                        new UserResponseDto(UUID.randomUUID(), USERNAME, EMAIL, FULLNAME, null));
+        }
+
         // Login Tests
 
         @Test
-        void login_withValidCredentials_returns200() throws Exception {
-                var response = new AuthResponseDto(ACCESS_TOKEN, REFRESH_TOKEN, 900L,
-                        new UserResponseDto(UUID.randomUUID(), USERNAME, EMAIL, FULLNAME, null));
-                when(userService.logInUser(any())).thenReturn(response);
+        void login_fromTheWeb_setsTheRefreshTokenInAnHttpOnlyCookie() throws Exception {
+                when(userService.logInUser(any())).thenReturn(authResponse());
 
                 mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                        {"email":"pol@test.com","password":"secret123"}
-                        """))
+                        .content(LOGIN_BODY))
                         .andExpect(status().isOk())
                         .andExpect(jsonPath("$.accessToken").value("access"))
-                        .andExpect(jsonPath("$.refreshToken").value("refresh"));
+                        .andExpect(jsonPath("$.refreshToken").doesNotExist())
+                        .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("refresh_token=refresh")))
+                        .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("HttpOnly")))
+                        .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("Secure")))
+                        .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("SameSite=Strict")))
+                        .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("Path=/api/auth")))
+                        .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("Max-Age=604800")));
+        }
+
+        @Test
+        void login_fromAMobileClient_returnsTheRefreshTokenInTheBodyWithoutCookie() throws Exception {
+                when(userService.logInUser(any())).thenReturn(authResponse());
+
+                mockMvc.perform(post("/api/auth/login")
+                        .header("X-Client-Type", "mobile")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(LOGIN_BODY))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.refreshToken").value(REFRESH_TOKEN))
+                        .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+        }
+
+        @Test
+        void login_withAnUnknownClientType_isTreatedAsTheWeb() throws Exception {
+                when(userService.logInUser(any())).thenReturn(authResponse());
+
+                mockMvc.perform(post("/api/auth/login")
+                        .header("X-Client-Type", "desktop")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(LOGIN_BODY))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.refreshToken").doesNotExist())
+                        .andExpect(header().exists(HttpHeaders.SET_COOKIE));
         }
 
         @Test
@@ -303,7 +346,22 @@ class AuthControllerTest {
                         .content(VERIFY_BODY))
                         .andExpect(status().isCreated())
                         .andExpect(jsonPath("$.accessToken").value(ACCESS_TOKEN))
-                        .andExpect(jsonPath("$.refreshToken").value(REFRESH_TOKEN));
+                        .andExpect(jsonPath("$.refreshToken").doesNotExist())
+                        .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("refresh_token=refresh")));
+        }
+
+        @Test
+        void verifyEmail_fromAMobileClient_returnsTheRefreshTokenInTheBody() throws Exception {
+                when(emailVerificationService.verify(new VerifyEmailRequestDto("mail-token", "secret123")))
+                        .thenReturn(authResponse());
+
+                mockMvc.perform(post("/api/auth/verify-email")
+                        .header("X-Client-Type", "mobile")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VERIFY_BODY))
+                        .andExpect(status().isCreated())
+                        .andExpect(jsonPath("$.refreshToken").value(REFRESH_TOKEN))
+                        .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
         }
 
         @Test
@@ -430,13 +488,121 @@ class AuthControllerTest {
                         .andExpect(jsonPath("$.refreshToken").value("refresh"));
         }
 
-        @Test 
-        void refreshToken_withInvalidBody_returns400WithFieldErrors() throws Exception {
+        @Test
+        void refreshToken_withTheCookie_answersOnlyWithANewCookie() throws Exception {
+                when(userService.refreshToken(any())).thenReturn(authResponse());
+
+                mockMvc.perform(post("/api/auth/refresh")
+                        .cookie(new Cookie("refresh_token", "old-token")))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.accessToken").value(ACCESS_TOKEN))
+                        .andExpect(jsonPath("$.refreshToken").doesNotExist())
+                        .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("refresh_token=refresh")));
+
+                verify(userService).refreshToken(argThat(request -> request.refreshToken().equals("old-token")));
+        }
+
+        // A token that arrives in a cookie must never come back readable, whatever the client claims
+        @Test
+        void refreshToken_withTheCookieAndAMobileHeader_stillKeepsTheTokenOutOfTheBody() throws Exception {
+                when(userService.refreshToken(any())).thenReturn(authResponse());
+
+                mockMvc.perform(post("/api/auth/refresh")
+                        .header("X-Client-Type", "mobile")
+                        .cookie(new Cookie("refresh_token", "old-token")))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.refreshToken").doesNotExist())
+                        .andExpect(header().exists(HttpHeaders.SET_COOKIE));
+        }
+
+        @Test
+        void refreshToken_withTheBody_doesNotSetACookie() throws Exception {
+                when(userService.refreshToken(any())).thenReturn(authResponse());
+
+                mockMvc.perform(post("/api/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                        {"refreshToken":"old-token"}
+                        """))
+                        .andExpect(status().isOk())
+                        .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+        }
+
+        @Test
+        void refreshToken_withoutAnyToken_returns401WithoutTouchingTheCookie() throws Exception {
+                mockMvc.perform(post("/api/auth/refresh"))
+                        .andExpect(status().isUnauthorized())
+                        .andExpect(jsonPath("$.message").value("Invalid refresh token"))
+                        .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+
+                verify(userService, never()).refreshToken(any());
+        }
+
+        // A losing concurrent refresh must not erase the cookie the winning tab just received
+        @Test
+        void refreshToken_withARejectedCookie_returns401WithoutClearingIt() throws Exception {
+                when(userService.refreshToken(any()))
+                        .thenThrow(new InvalidRefreshTokenException("Invalid refresh token"));
+
+                mockMvc.perform(post("/api/auth/refresh")
+                        .cookie(new Cookie("refresh_token", "used-token")))
+                        .andExpect(status().isUnauthorized())
+                        .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+        }
+
+        @Test
+        void refreshToken_withAnEmptyBodyAndNoCookie_returns401() throws Exception {
                 mockMvc.perform(post("/api/auth/refresh")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
-                        .andExpect(status().isBadRequest())
-                        .andExpect(jsonPath("$.fieldErrors").exists());
+                        .andExpect(status().isUnauthorized())
+                        .andExpect(jsonPath("$.message").value("Invalid refresh token"));
+
+                verify(userService, never()).refreshToken(any());
+        }
+
+        // Some HTTP clients always send a JSON body, even when the token travels in the cookie
+        @Test
+        void refreshToken_withTheCookieAndAnEmptyBody_usesTheCookie() throws Exception {
+                when(userService.refreshToken(any())).thenReturn(authResponse());
+
+                mockMvc.perform(post("/api/auth/refresh")
+                        .cookie(new Cookie("refresh_token", "old-token"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.refreshToken").doesNotExist())
+                        .andExpect(header().exists(HttpHeaders.SET_COOKIE));
+
+                verify(userService).refreshToken(argThat(request -> request.refreshToken().equals("old-token")));
+        }
+
+        // The cookie is the one the browser keeps, so it is the one that must rotate
+        @Test
+        void refreshToken_withTheCookieAndABodyToken_usesTheCookie() throws Exception {
+                when(userService.refreshToken(any())).thenReturn(authResponse());
+
+                mockMvc.perform(post("/api/auth/refresh")
+                        .cookie(new Cookie("refresh_token", "cookie-token"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                        {"refreshToken":"body-token"}
+                        """))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.refreshToken").doesNotExist())
+                        .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("refresh_token=refresh")));
+
+                verify(userService).refreshToken(argThat(request -> request.refreshToken().equals("cookie-token")));
+        }
+
+        @Test
+        void refreshToken_withATokenOver256Characters_returns401() throws Exception {
+                mockMvc.perform(post("/api/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"" + "a".repeat(257) + "\"}"))
+                        .andExpect(status().isUnauthorized());
+
+                verify(userService, never()).refreshToken(any());
         }
 
         @Test
@@ -469,13 +635,48 @@ class AuthControllerTest {
                 verify(userService).logoutUser(any());
         }
 
-        @Test 
-        void logoutUser_withInvalidBody_returns400WithFieldErrors() throws Exception {
+        @Test
+        void logoutUser_withTheCookie_endsThatSessionAndClearsTheCookie() throws Exception {
+                mockMvc.perform(post("/api/auth/logout")
+                        .cookie(new Cookie("refresh_token", "refresh")))
+                        .andExpect(status().isNoContent())
+                        .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("refresh_token=;")))
+                        .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("Max-Age=0")))
+                        .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("Path=/api/auth")));
+
+                verify(userService).logoutUser(argThat(request -> request.refreshToken().equals("refresh")));
+        }
+
+        @Test
+        void logoutUser_withoutAnyToken_returns204AndStillClearsTheCookie() throws Exception {
+                mockMvc.perform(post("/api/auth/logout"))
+                        .andExpect(status().isNoContent())
+                        .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("Max-Age=0")));
+
+                verify(userService, never()).logoutUser(any());
+        }
+
+        @Test
+        void logoutUser_withAnEmptyBody_returns204AndClearsTheCookie() throws Exception {
                 mockMvc.perform(post("/api/auth/logout")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
-                        .andExpect(status().isBadRequest())
-                        .andExpect(jsonPath("$.fieldErrors").exists());
+                        .andExpect(status().isNoContent())
+                        .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("Max-Age=0")));
+
+                verify(userService, never()).logoutUser(any());
+        }
+
+        // The cookie must go even if closing the session fails, or the browser keeps a token the user dropped
+        @Test
+        void logoutUser_whenClosingTheSessionFails_stillClearsTheCookie() throws Exception {
+                doThrow(new InvalidRefreshTokenException("Invalid refresh token"))
+                        .when(userService).logoutUser(any());
+
+                mockMvc.perform(post("/api/auth/logout")
+                        .cookie(new Cookie("refresh_token", "refresh")))
+                        .andExpect(status().isUnauthorized())
+                        .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("Max-Age=0")));
         }
 
         /*------------------------------------------------------------------------------------------------*/
@@ -488,7 +689,8 @@ class AuthControllerTest {
 
                 mockMvc.perform(post("/api/auth/logout-all")
                         .with(authentication(new UsernamePasswordAuthenticationToken(userId, null, List.of()))))
-                        .andExpect(status().isNoContent());
+                        .andExpect(status().isNoContent())
+                        .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("Max-Age=0")));
 
                 verify(userService).logoutAllSessions(userId);
         }
@@ -514,7 +716,9 @@ class AuthControllerTest {
                         {"idToken":"id-token"}
                         """))
                         .andExpect(status().isOk())
-                        .andExpect(jsonPath("$.accessToken").value(ACCESS_TOKEN));
+                        .andExpect(jsonPath("$.accessToken").value(ACCESS_TOKEN))
+                        .andExpect(jsonPath("$.refreshToken").doesNotExist())
+                        .andExpect(header().exists(HttpHeaders.SET_COOKIE));
         }
 
         @Test
@@ -584,6 +788,36 @@ class AuthControllerTest {
                         .andExpect(status().isUnauthorized());
 
                 verify(accountLinkingService, never()).linkGitHubAccount(any(), any(), any());
+        }
+
+        @Test
+        void githubLogin_fromTheWeb_setsTheRefreshTokenInACookieOnly() throws Exception {
+                when(userService.githubLogin(any())).thenReturn(authResponse());
+
+                mockMvc.perform(post("/api/auth/github")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                        {"code":"gh-code"}
+                        """))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.refreshToken").doesNotExist())
+                        .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("refresh_token=refresh")))
+                        .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("HttpOnly")));
+        }
+
+        @Test
+        void githubLogin_fromAMobileClient_returnsTheRefreshTokenInTheBody() throws Exception {
+                when(userService.githubLogin(any())).thenReturn(authResponse());
+
+                mockMvc.perform(post("/api/auth/github")
+                        .header("X-Client-Type", "mobile")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                        {"code":"gh-code"}
+                        """))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.refreshToken").value(REFRESH_TOKEN))
+                        .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
         }
 
         @Test
@@ -764,7 +998,8 @@ class AuthControllerTest {
                         .with(authentication(principal))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
-                        .andExpect(status().isNoContent());
+                        .andExpect(status().isNoContent())
+                        .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("Max-Age=0")));
 
                 verify(accountDeletionService).deleteAccount(userId, sessionId,
                         new DeleteAccountRequestDto(body.equals("{}") ? null : "secret123"));

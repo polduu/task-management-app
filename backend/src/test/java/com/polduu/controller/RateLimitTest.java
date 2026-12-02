@@ -3,6 +3,7 @@ package com.polduu.controller;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -12,6 +13,7 @@ import java.net.URI;
 import java.util.List;
 import java.util.UUID;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -24,9 +26,12 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import com.polduu.config.AppConfig;
+import com.polduu.dto.auth.AuthResponseDto;
+import com.polduu.dto.user.UserResponseDto;
 import com.polduu.exception.GlobalExceptionHandler;
 import com.polduu.security.JwtService;
 import com.polduu.security.RateLimiter;
+import com.polduu.security.RefreshTokenCookie;
 import com.polduu.security.SecurityConfig;
 import com.polduu.service.UserService;
 import com.polduu.service.auth.AccountDeletionService;
@@ -43,7 +48,8 @@ import com.polduu.service.auth.RefreshTokenService;
         "rate-limit.public-per-ip=1",
         "rate-limit.account-per-user=2"
 })
-@Import({SecurityConfig.class, GlobalExceptionHandler.class, AppConfig.class, RateLimiter.class})
+@Import({SecurityConfig.class, GlobalExceptionHandler.class, AppConfig.class, RateLimiter.class,
+        RefreshTokenCookie.class})
 class RateLimitTest {
 
     @Autowired MockMvc mockMvc;
@@ -56,6 +62,16 @@ class RateLimitTest {
     @MockitoBean AccountLinkingService accountLinkingService;
     @MockitoBean JwtService jwtService;
     @MockitoBean RefreshTokenService refreshTokenService;
+
+    // The controller reads the tokens of these responses, so a mock returning null would fail
+    @BeforeEach
+    void stubSessions() {
+        AuthResponseDto session = new AuthResponseDto("access", "refresh", 900L,
+                new UserResponseDto(UUID.randomUUID(), "pol", "pol@test.com", "Pol", null));
+        when(userService.logInUser(any())).thenReturn(session);
+        when(userService.googleLogin(any())).thenReturn(session);
+        when(emailVerificationService.verify(any())).thenReturn(session);
+    }
 
     @Test
     void login_isLimitedPerEmail_soColleaguesOnTheSameIpKeepTheirOwnAttempts() throws Exception {
