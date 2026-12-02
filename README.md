@@ -84,6 +84,28 @@ changes.
 accepted. Generate a new key, leave `JWT_PREVIOUS_PUBLIC_KEY_PATH` empty, recreate the backend and
 make the services that verify tokens drop their cached key set.
 
+## Refresh tokens
+
+A refresh token lasts 7 days without use (30 days at most per session), works once and is replaced by
+a new one on every `POST /api/auth/refresh`. Using an old one again closes the whole session. How it
+travels depends on the client, which says so with the `X-Client-Type` header when it signs in
+(`login`, `verify-email`, `google` and `github`):
+
+| Client | Header | Sign in | `refresh` and `logout` |
+|---|---|---|---|
+| Web | none | Cookie `refresh_token`, not in the body | The browser sends the cookie; no body |
+| Mobile | `X-Client-Type: mobile` | `refreshToken` in the body, no cookie | Send `{"refreshToken": "..."}` in the body |
+
+The cookie is `HttpOnly`, `SameSite=Strict`, `Path=/api/auth` and `Secure`, so scripts on the page
+cannot read it and it is only sent to the auth endpoints. A token that arrives in a cookie always
+gets its replacement in a cookie, whatever header the request carries. `logout`, `logout-all` and
+`delete-account` clear the cookie.
+
+The frontend and the API must share a domain (the dev server and Nginx proxy `/api` for this).
+`Secure` makes browsers drop the cookie over plain HTTP outside `localhost`, so set
+`REFRESH_COOKIE_SECURE=false` only for local HTTP setups, never in production. Swagger UI does not
+send the cookie: to try `refresh` there, use the body.
+
 ## Email verification
 
 Registering does not create the account right away:
